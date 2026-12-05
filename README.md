@@ -2,7 +2,7 @@
 
 Agent is the configuration application of the [Ultimate Hacking Keyboard](https://ultimatehackingkeyboard.com/).
 
-An AI assistant such as Claude Code, Codex or Ollama can manage your keymaps and macros through Agent. See [AI access](docs/ai-access.md).
+An AI assistant such as Claude Code, Codex or Ollama can manage your keymaps and macros through Agent. See [AI access](doc/ai-access.md).
 
 Please do not build Agent from source unless you want to develop it. Using an existing release is far easier for everyone involved:
 
