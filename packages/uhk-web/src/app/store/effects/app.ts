@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Action, Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { map, mergeMap, startWith, switchMap, tap, withLatestFrom } from 'rxjs/operators';
+import { concatMap, map, mergeMap, startWith, switchMap, take, tap, withLatestFrom } from 'rxjs/operators';
 import { NotifierService } from 'gramli-angular-notifier';
 
 import {
@@ -11,6 +11,8 @@ import {
     getLogOptions,
     initBacklightingColorPalette,
     LogService,
+    MCP_MAX_PORT,
+    MCP_MIN_PORT,
     Notification,
     NotificationType
 } from 'uhk-common';
@@ -18,6 +20,8 @@ import {
     ActionTypes,
     ApplyAppStartInfoAction,
     AppStartedAction,
+    ConfigureMcpAction,
+    McpStatusChangedAction,
     DismissUndoNotificationAction,
     LoadApplicationSettingsSuccessAction,
     NavigateTo,
@@ -36,8 +40,9 @@ import { AppUpdateRendererService } from '../../services/app-update-renderer.ser
 import { ActionTypes as DeviceActionTypes, StartConnectionPollerAction } from '../actions/device';
 import { ActionTypes as SmartMacroDocActionTypes } from '../actions/smart-macro-doc.action';
 import { ActionTypes as UserConfigActionTypes } from '../actions/user-config';
-import { AppState, getApplicationSettings, runningInElectron } from '../index';
+import { AppState, getApplicationSettings, getMcpStatus, runningInElectron } from '../index';
 import { DataStorageRepositoryService } from '../../services/datastorage-repository.service';
+import { McpRendererService } from '../../services/mcp-renderer.service';
 
 @Injectable()
 export class ApplicationEffects {
@@ -46,6 +51,7 @@ export class ApplicationEffects {
     private readonly appUpdateRendererService = inject(AppUpdateRendererService);
     private readonly dataStorageRepository = inject(DataStorageRepositoryService);
     private readonly logService = inject(LogService);
+    private readonly mcpRendererService = inject(McpRendererService);
     private readonly notifierService = inject(NotifierService);
     private readonly router = inject(Router);
     private readonly store = inject<Store<AppState>>(Store);
@@ -201,6 +207,42 @@ export class ApplicationEffects {
             })
         ),
     { dispatch: false }
+    );
+
+    loadMcpStatus$ = createEffect(() => this.actions$
+        .pipe(
+            ofType(ActionTypes.LoadApplicationSettingsSuccess),
+            concatMap(() => this.store.select(getMcpStatus).pipe(take(1))),
+            concatMap(async status => {
+                try {
+                    return new McpStatusChangedAction(await this.mcpRendererService.getStatus());
+                } catch {
+                    return new McpStatusChangedAction({ ...status, error: 'Could not load AI access settings. Restart Agent.' });
+                }
+            })
+        )
+    );
+
+    // Each change waits for the previous one, so it starts from the settings the main process last confirmed.
+    configureMcp$ = createEffect(() => this.actions$
+        .pipe(
+            ofType<ConfigureMcpAction>(ActionTypes.ConfigureMcp),
+            concatMap(action => this.store.select(getMcpStatus).pipe(
+                take(1),
+                concatMap(async status => {
+                    const { enabled, port, allowSave } = status;
+                    try {
+                        const settings = { enabled, port, allowSave, regenerateToken: false, ...action.payload };
+                        return new McpStatusChangedAction(await this.mcpRendererService.configure(settings));
+                    } catch {
+                        return new McpStatusChangedAction({
+                            ...status,
+                            error: `Could not update AI access. Choose a port between ${MCP_MIN_PORT} and ${MCP_MAX_PORT}, or restart Agent.`,
+                        });
+                    }
+                })
+            ))
+        )
     );
 
     navigateTo$ = createEffect(() => this.actions$

@@ -1,11 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnDestroy } from '@angular/core';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faCog, faDesktop, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faCog, faCopy, faDesktop, faEye, faEyeSlash, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Store } from '@ngrx/store';
 import { Observable, combineLatest } from 'rxjs';
 import { map, take } from 'rxjs/operators';
 
-import { AppTheme, KEY_LANGUAGE_OPTIONS, KeyLanguage, MacroGroupingSettings } from 'uhk-common';
+import { AppTheme, ConfigureMcp, KEY_LANGUAGE_OPTIONS, KeyLanguage, MacroGroupingSettings, MCP_MAX_PORT, MCP_MIN_PORT } from 'uhk-common';
 import {
     AppState,
     appUpdateSettingsState,
@@ -17,8 +17,11 @@ import {
     getMacroGroupingSettings,
     getMinimizeToTray,
     getOperatingSystem,
+    getMcpConnectSnippets,
+    getMcpStatus,
     getSharedConfigurationFilePath,
     keyboardHalvesAlwaysJoined,
+    runningInElectron,
 } from '../../../store';
 import { MACRO_GROUPING_MAX_DEPTH } from '../../../util/group-macros-by-name';
 import { State as UpdateSettingsState } from '../../../store/reducers/auto-update-settings';
@@ -27,6 +30,7 @@ import {
     ToggleCheckForUpdateOnStartupAction
 } from '../../../store/actions/auto-update-settings';
 import {
+    ConfigureMcpAction,
     OpenConfigFolderAction,
     SetAppThemeAction,
     SetDetectSharedConfigurationChangesAction,
@@ -39,6 +43,7 @@ import {
 } from '../../../store/actions/app';
 import { ToggleAlwaysEnableAdvancedModeAction } from '../../../store/actions/advance-settings.action';
 import { OperatingSystem } from '../../../models/operating-system';
+import { McpClient } from '../../../mcp/connect-command';
 import { FileDialogService } from '../../../services/file-dialog.service';
 
 type ThemeOption = {
@@ -56,14 +61,18 @@ type ThemeOption = {
         'class': 'container-fluid d-block'
     }
 })
-export class SettingsComponent {
+export class SettingsComponent implements OnDestroy {
     updateSettingsState$: Observable<UpdateSettingsState>;
     animationEnabled$: Observable<boolean>;
     minimizeToTray$: Observable<boolean>;
     appTheme$: Observable<AppTheme>;
     keyLanguage$: Observable<KeyLanguage>;
     isLinux$: Observable<boolean>;
+    faCheck = faCheck;
     faCog = faCog;
+    faCopy = faCopy;
+    faEye = faEye;
+    faEyeSlash = faEyeSlash;
     keyboardHalvesAlwaysJoined$: Observable<boolean>;
     alwaysEnableAdvancedMode$: Observable<boolean>;
     macroGroupingSettings$: Observable<MacroGroupingSettings>;
@@ -79,8 +88,24 @@ export class SettingsComponent {
         { id: AppTheme.Dark, text: 'Dark', icon: faMoon },
     ];
 
+    readonly mcpMinPort = MCP_MIN_PORT;
+    readonly mcpMaxPort = MCP_MAX_PORT;
+    readonly mcpClients: ReadonlyArray<{ id: McpClient; name: string }> = [
+        { id: 'claudeCode', name: 'Claude Code' },
+        { id: 'codex', name: 'Codex' },
+        { id: 'ollama', name: 'Ollama (ollmcp)' },
+    ];
+    mcpClient: McpClient = 'claudeCode';
+    // The connect snippets contain the access token, so they start masked.
+    showMcpToken = false;
+    copiedSnippet: McpClient | undefined;
+    private copiedSnippetTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly store = inject<Store<AppState>>(Store);
     private readonly fileDialogService = inject(FileDialogService);
+
+    readonly runningInElectron$ = this.store.select(runningInElectron);
+    readonly mcpStatus$ = this.store.select(getMcpStatus);
+    readonly mcpSnippets$ = this.store.select(getMcpConnectSnippets);
 
     constructor() {
         this.updateSettingsState$ = this.store.select(appUpdateSettingsState);
@@ -136,6 +161,20 @@ export class SettingsComponent {
 
     toggleMinimizeToTray(enabled: boolean): void {
         this.store.dispatch(new ToggleMinimizeToTrayAction(enabled));
+    }
+
+    ngOnDestroy(): void {
+        clearTimeout(this.copiedSnippetTimer);
+    }
+
+    configureMcp(changes: Partial<ConfigureMcp>): void {
+        this.store.dispatch(new ConfigureMcpAction(changes));
+    }
+
+    onSnippetCopied(id: McpClient): void {
+        this.copiedSnippet = id;
+        clearTimeout(this.copiedSnippetTimer);
+        this.copiedSnippetTimer = setTimeout(() => this.copiedSnippet = undefined, 2000);
     }
 
     toggleAlwaysEnableAdvancedMode(enabled: boolean): void {

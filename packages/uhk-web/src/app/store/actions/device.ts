@@ -22,6 +22,7 @@ import {
 import { FirmwareUpgradeError } from '../../models/firmware-upgrade-error';
 import { UpdateFirmwareWithPayload } from '../../models';
 import { UpdateFirmwareSuccessPayload } from '../../models/update-firmware-success-payload';
+import type { UserConfigurationJson } from '../../mcp/config-diff';
 
 export enum ActionTypes {
     ChangeDevice = '[device] change device',
@@ -45,6 +46,7 @@ export enum ActionTypes {
     ShowSaveToKeyboardButton = '[device] show save to keyboard button',
     SaveToKeyboardSuccess = '[device] save to keyboard success',
     SaveToKeyboardFailed = '[device] save to keyboard failed',
+    AutomaticSavePaused = '[device] automatic save paused',
     HideSaveToKeyboardButton = '[device] hide save to keyboard button',
     ResetUserConfiguration = '[device] reset user configuration',
     ResetPcMouseSpeedSettings = '[device] reset PC mouse speed settings',
@@ -166,6 +168,11 @@ export class SaveConfigurationAction implements Action {
     }
 }
 
+/** Agent did not save by itself, because an AI client's changes are waiting and the user has not saved them. */
+export class AutomaticSavePausedAction implements Action {
+    type = ActionTypes.AutomaticSavePaused;
+}
+
 export class SaveConfigurationProgressChangedAction implements Action {
     type = ActionTypes.SaveConfigurationProgressChanged;
 
@@ -186,10 +193,20 @@ export class ShowSaveToKeyboardButtonAction implements Action {
 
 export class SaveToKeyboardSuccessAction implements Action {
     type = ActionTypes.SaveToKeyboardSuccess;
+
+    /**
+     * @param payload - The serialized user configuration that the keyboard accepted
+     */
+    constructor(public payload?: UserConfigurationJson) {}
 }
 
 export class SaveToKeyboardSuccessFailed implements Action {
     type = ActionTypes.SaveToKeyboardFailed;
+
+    /**
+     * @param payload - The error message. Absent when nothing was sent.
+     */
+    constructor(public payload?: { message: string }) {}
 }
 
 export class HideSaveToKeyboardButton implements Action {
@@ -382,6 +399,7 @@ export type Actions
     | SetPrivilegeOnLinuxReplyAction
     | ConnectionStateChangedAction
     | ShowSaveToKeyboardButtonAction
+    | AutomaticSavePausedAction
     | SaveConfigurationAction
     | SaveConfigurationProgressChangedAction
     | SaveConfigurationReplyAction

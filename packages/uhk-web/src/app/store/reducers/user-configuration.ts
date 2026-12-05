@@ -24,7 +24,6 @@ import {
     LeftSlotModules,
     Macro,
     MacroActionHelper,
-    MAX_ALLOWED_MACROS,
     MODIFIER_LAYER_NAMES,
     Module,
     ModuleConfiguration,
@@ -68,6 +67,8 @@ import {
 } from '../../util';
 import * as AppActions from '../actions/app';
 import * as DeviceActions from '../actions/device';
+import type { UserConfigurationJson } from '../../mcp/config-diff';
+import { generateMacroId, insertItemInNameOrder } from '../../util/configuration-items';
 import * as Device from '../actions/device';
 import * as DonglePairing from '../actions/dongle-pairing.action';
 import * as KeymapActions from '../actions/keymap';
@@ -100,6 +101,10 @@ export interface State {
     copiedLayer?: Layer;
     copiedLayerMacroNames?: Map<number, string>;
     copiedLayerOrigin?: CopiedLayerOrigin;
+    /** Serialized copy of what the keyboard has, or undefined when Agent has not read it. */
+    keyboardBaseline?: UserConfigurationJson;
+    /** Whether an AI client changed the configuration since it was last loaded from or saved to the keyboard. */
+    aiChangesPending: boolean;
 }
 
 export const initialState: State = {
@@ -116,6 +121,7 @@ export const initialState: State = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     theme: (window as any).getUhkTheme(),
     isCustomPresetTheLastLoadedPreset: false,
+    aiChangesPending: false,
 };
 
 export function reducer(
@@ -188,13 +194,39 @@ export function reducer(
             };
         }
 
+        case UserConfig.ActionTypes.ApplyAiUserConfiguration:
         case UserConfig.ActionTypes.PreviewUserConfiguration:
         case UserConfig.ActionTypes.LoadResetUserConfiguration:
         case UserConfig.ActionTypes.LoadUserConfigSuccess: {
-            const userConfig = (action as UserConfig.LoadUserConfigSuccessAction).payload;
+            const isAiWrite = action.type === UserConfig.ActionTypes.ApplyAiUserConfiguration;
+            const userConfig = isAiWrite
+                ? (action as UserConfig.ApplyAiUserConfigurationAction).payload.userConfiguration
+                : (action as UserConfig.LoadUserConfigSuccessAction).payload;
             const newState = assignUserConfiguration(state, userConfig);
             newState.newerUserConfiguration = undefined;
-            newState.selectedKeymapAbbr = undefined;
+            if (isAiWrite) {
+                // Keymap edits depend on the selected keymap, so a proposed change keeps the user's selection.
+                const { renamedKeymap } = (action as UserConfig.ApplyAiUserConfigurationAction).payload;
+                newState.aiChangesPending = true;
+                if (userConfig.backlightingMode !== state.userConfiguration.backlightingMode) {
+                    newState.selectedBacklightingColorIndex = -1;
+                }
+                if (renamedKeymap && newState.selectedKeymapAbbr === renamedKeymap.from) {
+                    newState.selectedKeymapAbbr = renamedKeymap.to;
+                } else if (!newState.userConfiguration.keymaps.some(keymap => keymap.abbreviation === newState.selectedKeymapAbbr)) {
+                    // A deleted keymap falls back to the default.
+                    newState.selectedKeymapAbbr = undefined;
+                }
+                if (newState.selectedMacroId !== undefined && !newState.userConfiguration.getMacro(newState.selectedMacroId)) {
+                    newState.selectedMacroId = undefined;
+                    newState.selectedMacroAction = undefined;
+                    newState.isSelectedMacroNew = false;
+                }
+            } else {
+                newState.selectedKeymapAbbr = undefined;
+                // A configuration loaded from anywhere else replaces whatever an AI client changed.
+                newState.aiChangesPending = false;
+            }
             newState.layerOptions = calculateLayerOptions(newState);
 
             // If the secondary role strategy is simple, then always set the simple preset values.
@@ -316,12 +348,40 @@ export function reducer(
                 )
             };
 
-        case DeviceActions.ActionTypes.SaveToKeyboardFailed:
-        case DeviceActions.ActionTypes.SaveToKeyboardSuccess: {
+        case DeviceActions.ActionTypes.AutomaticSavePaused:
+        case DeviceActions.ActionTypes.SaveToKeyboardFailed: {
             return {
                 ...state,
                 newPairedDevicesAdding: false,
                 newPairedDevices: [],
+            };
+        }
+
+        case DeviceActions.ActionTypes.SaveToKeyboardSuccess: {
+            const saved = (action as DeviceActions.SaveToKeyboardSuccessAction).payload;
+            return {
+                ...state,
+                newPairedDevicesAdding: false,
+                newPairedDevices: [],
+                keyboardBaseline: saved,
+                // An AI client can change the configuration while a save runs; that change is still unsaved.
+                aiChangesPending: state.aiChangesPending && !(saved && isEqual(state.userConfiguration.toJsonObject(), saved)),
+            };
+        }
+
+        case UserConfig.ActionTypes.RememberKeyboardConfiguration: {
+            return {
+                ...state,
+                keyboardBaseline: state.userConfiguration.toJsonObject(),
+                aiChangesPending: false,
+            };
+        }
+
+        case UserConfig.ActionTypes.ForgetKeyboardConfiguration:
+        case Device.ActionTypes.ChangeDevice: {
+            return {
+                ...state,
+                keyboardBaseline: undefined,
             };
         }
 
@@ -1440,6 +1500,8 @@ export const getNewPairedDevicesState = (state: State): BleAddingState => {
     };
 };
 export const getUserConfiguration = (state: State): UserConfiguration => state.userConfiguration;
+export const getKeyboardBaseline = (state: State): UserConfigurationJson | undefined => state.keyboardBaseline;
+export const getAiChangesPending = (state: State): boolean => state.aiChangesPending;
 export const getKeymaps = (state: State): Keymap[] => state.userConfiguration.keymaps;
 export const getDefaultKeymap = (state: State): Keymap => state.userConfiguration.keymaps.find(keymap => keymap.isDefault);
 export const getHostConnections = (state: State): HostConnection[] => {
@@ -1589,51 +1651,6 @@ function generateName(items: { name: string }[], name: string) {
             return newName;
         }
     }
-}
-
-function generateMacroId(macros: Macro[]) {
-    let newId = 0;
-    const usedMacroIds = new Set();
-
-    macros.forEach((macro: Macro) => {
-        if (macro.id > newId) {
-            newId = macro.id;
-        }
-
-        usedMacroIds.add(macro.id);
-    });
-
-    newId += 1;
-
-    if (newId <= MAX_ALLOWED_MACROS)
-        return newId;
-
-    for (let i = 0; i <= MAX_ALLOWED_MACROS; i++) {
-        if (!usedMacroIds.has(i)) {
-            return i;
-        }
-    }
-}
-
-function insertItemInNameOrder<T extends { name: string }>(
-    items: T[], newItem: T, keepItem: (item: T) => boolean = () => true
-): T[] {
-    const newItems: T[] = [];
-    let added = false;
-    for (const item of items) {
-        if (!added && item.name.localeCompare(newItem.name) > 0) {
-            newItems.push(newItem);
-            added = true;
-        }
-        if (keepItem(item)) {
-            newItems.push(item);
-        }
-    }
-    if (!added) {
-        newItems.push(newItem);
-    }
-
-    return newItems;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

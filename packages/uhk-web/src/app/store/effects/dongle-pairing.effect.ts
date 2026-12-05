@@ -7,7 +7,6 @@ import { NotificationType, runInElectron } from 'uhk-common';
 
 import { DeviceRendererService } from '../../services/device-renderer.service';
 import { EmptyAction, ShowNotificationAction } from '../actions/app';
-import { SaveConfigurationAction } from '../actions/device';
 import {
     ActionTypes,
     DeleteHostConnectionAction,
@@ -17,6 +16,7 @@ import {
     DonglePairingSuccessAction,
 } from '../actions/dongle-pairing.action';
 import { AppState, getDongle } from '../index';
+import { automaticSave } from './automatic-save';
 
 @Injectable()
 export class DonglePairingEffect {
@@ -45,9 +45,7 @@ export class DonglePairingEffect {
     deleteHostConnectionSuccess$ = createEffect(() => this.actions$
         .pipe(
             ofType(ActionTypes.DeleteHostConnectionSuccess),
-            map(() => {
-                return new SaveConfigurationAction(true);
-            })
+            automaticSave(this.store),
         ));
 
     deleteHostConnectionFailed$ = createEffect(() => this.actions$
@@ -83,8 +81,6 @@ export class DonglePairingEffect {
     donglePairingSuccess$ = createEffect(() => this.actions$
         .pipe(
             ofType<DonglePairingSuccessAction>(ActionTypes.DonglePairingSuccess),
-            map(() => {
-                return new SaveConfigurationAction(true);
-            })
+            automaticSave(this.store),
         ));
 }

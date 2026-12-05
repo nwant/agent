@@ -41,8 +41,11 @@ export enum ActionTypes {
     LoadTypingBehaviorPreset = '[user-config] Load typing behavior preset',
     ApplyUserConfigurationFromFile = '[user-config] Apply user configuration from file',
     PreviewUserConfiguration = '[user-config] Preview user configuration',
+    ApplyAiUserConfiguration = '[user-config] Apply AI user configuration',
     RecoverLEDSpaces = '[user-config] recover LED spaces',
     UserConfigurationNewer = '[user-config] user configuration is newer that Agent support',
+    RememberKeyboardConfiguration = '[user-config] remember keyboard configuration',
+    ForgetKeyboardConfiguration = '[user-config] forget keyboard configuration',
 }
 
 export class AddColorToBacklightingColorPaletteAction implements Action {
@@ -103,6 +106,17 @@ export class PreviewUserConfigurationAction implements Action {
     }
 }
 
+/**
+ * An AI client's proposed change. Same effect on the configuration as PreviewUserConfigurationAction,
+ * but keeps the selected keymap, macro and layer.
+ */
+export class ApplyAiUserConfigurationAction implements Action {
+    type = ActionTypes.ApplyAiUserConfiguration;
+
+    constructor(public payload: { userConfiguration: UserConfiguration; renamedKeymap?: { from: string; to: string } }) {
+    }
+}
+
 export class SaveUserConfigSuccessAction implements Action {
     type = ActionTypes.SaveUserConfigSuccess;
 
@@ -126,6 +140,20 @@ export class ToggleColorFromBacklightingColorPaletteAction implements Action {
      */
     constructor(public payload: number) {
     }
+}
+
+/**
+ * The user configuration just loaded is what the keyboard has. Must follow the LoadUserConfigSuccessAction.
+ */
+export class RememberKeyboardConfigurationAction implements Action {
+    type = ActionTypes.RememberKeyboardConfiguration;
+}
+
+/**
+ * Agent no longer knows what the keyboard has.
+ */
+export class ForgetKeyboardConfigurationAction implements Action {
+    type = ActionTypes.ForgetKeyboardConfiguration;
 }
 
 export class LoadResetUserConfigurationAction implements Action {
@@ -238,6 +266,7 @@ export type Actions
     | SaveUserConfigInBinaryFileAction
     | LoadResetUserConfigurationAction
     | PreviewUserConfigurationAction
+    | ApplyAiUserConfigurationAction
     | RenameHostConnectionAction
     | RenameUserConfigurationAction
     | ReorderHostConnectionsAction
@@ -252,4 +281,6 @@ export type Actions
     | ApplyUserConfigurationFromFileAction
     | RecoverLEDSpacesAction
     | UserConfigurationNewerAction
+    | RememberKeyboardConfigurationAction
+    | ForgetKeyboardConfigurationAction
     ;

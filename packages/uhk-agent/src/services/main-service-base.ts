@@ -1,5 +1,5 @@
 import { ApplicationSettings, LogService } from 'uhk-common';
-import { getApplicationSettings } from '../util';
+import { getApplicationSettings } from '../util/get-application-settings';
 
 export class MainServiceBase {
     constructor(protected logService: LogService,

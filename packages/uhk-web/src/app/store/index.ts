@@ -11,8 +11,10 @@ import {
     HardwareConfiguration,
     HardwareModules,
     HistoryFileInfo as CommonHistoryFileInfo,
+    HOST_CONNECTION_COUNT_MAX,
     HostConnections,
     isDeviceProtocolSupportActiveKeymapIndex,
+    isUserConfigVersionHigherThanFirmware,
     isVersionGt,
     isVersionGteV1CanUndefined,
     Keymap,
@@ -35,6 +37,8 @@ import {
     VERSIONS,
 } from 'uhk-common';
 import { environment } from '../../environments/environment';
+import type { SaveBlock } from '../mcp/ai-save';
+import { mcpConnectSnippets } from '../mcp/connect-command';
 import {
     AppUpdateNotificationViewModel,
     ConfigSizeState,
@@ -62,7 +66,7 @@ import { SelectOptionData } from '../models/select-option-data';
 import { defaultUhkThemeColors } from '../util/default-uhk-theme-colors';
 import { escapeHtml } from '../util/escape-html';
 import { groupMacrosByName } from '../util/group-macros-by-name';
-import { parseStatusBuffer } from '../util/status-buffer-parser';
+import { renderStatusBuffer } from '../util/status-buffer-parser';
 import { addMissingModuleConfigs } from './reducers/add-missing-module-configs';
 
 import * as fromAdvancedSettings from './reducers/advanced-settings.reducer';
@@ -132,6 +136,8 @@ export const getRouterState = (state: AppState) => state.router;
 
 export const getNewPairedDevicesState = createSelector(userConfigState, fromUserConfig.getNewPairedDevicesState);
 export const getUserConfiguration = createSelector(userConfigState, fromUserConfig.getUserConfiguration);
+export const getKeyboardBaseline = createSelector(userConfigState, fromUserConfig.getKeyboardBaseline);
+export const getAiChangesPending = createSelector(userConfigState, fromUserConfig.getAiChangesPending);
 export const getKeymaps = createSelector(userConfigState, fromUserConfig.getKeymaps);
 export const getHostConnections = createSelector(userConfigState, fromUserConfig.getHostConnections);
 export const getDefaultKeymap = createSelector(userConfigState, fromUserConfig.getDefaultKeymap);
@@ -199,6 +205,7 @@ export const getPrevUserConfiguration = createSelector(appState, fromApp.getPrev
 export const runningInElectron = createSelector(appState, fromApp.runningInElectron);
 export const getKeyboardLayout = createSelector(appState, fromApp.getKeyboardLayout);
 export const deviceConfigurationLoaded = createSelector(appState, fromApp.deviceConfigurationLoaded);
+export const isUserConfigLoading = createSelector(appState, state => state.configLoading);
 export const getConfigurationLoadingProgress = createSelector(appState, fromApp.getConfigurationLoadingProgress);
 export const getOperatingSystem = createSelector(appState, fromSelectors.getOperatingSystem);
 export const keypressCapturing = createSelector(appState, fromApp.keypressCapturing);
@@ -210,6 +217,8 @@ export const getUdevFileContent = createSelector(appState, fromApp.getUdevFileCo
 export const getAnimationEnabled = createSelector(appState, fromApp.getAnimationEnabled);
 export const getMacroGroupingSettings = createSelector(appState, fromApp.getMacroGroupingSettings);
 export const getMinimizeToTray = createSelector(appState, fromApp.getMinimizeToTray);
+export const getMcpStatus = createSelector(appState, fromApp.getMcpStatus);
+export const getMcpConnectSnippets = createSelector(getMcpStatus, ({ port, token }) => mcpConnectSnippets(port, token));
 export const getAppTheme = createSelector(appState, fromApp.getAppTheme);
 export const getKeyLanguage = createSelector(appState, fromApp.getKeyLanguage);
 export const getSharedConfigurationFilePath = createSelector(appState, fromApp.getSharedConfigurationFilePath);
@@ -361,8 +370,9 @@ export const getSkipFirmwareUpgrade = createSelector(deviceState, fromDevice.get
 export const isKeyboardLayoutChanging = createSelector(deviceState, fromDevice.isKeyboardLayoutChanging);
 export const keyboardHalvesAlwaysJoined = createSelector(deviceState, fromDevice.keyboardHalvesAlwaysJoined);
 export const isStatusBufferErrorHidden = createSelector(deviceState, fromDevice.isStatusBufferErrorHidden);
-export const getStatusBuffer = createSelector(deviceState, fromDevice.getStatusBuffer);
-export const getParsedStatusBuffer = createSelector(getMacros, getStatusBuffer, parseStatusBuffer);
+export const getVisibleStatusBuffer = createSelector(deviceState, fromDevice.getVisibleStatusBuffer);
+export const getLatestStatusBuffer = createSelector(deviceState, fromDevice.getLatestStatusBuffer);
+export const getParsedStatusBuffer = createSelector(getMacros, getVisibleStatusBuffer, renderStatusBuffer);
 export const getUserConfigAsBuffer = createSelector(getUserConfiguration, userConfig => {
     const json = userConfig.toJsonObject();
     const config = new UserConfiguration().fromJsonObject(json);
@@ -729,6 +739,29 @@ export const getShowFirmwareUpgradePanel = createSelector(
             && isVersionGt(VERSIONS.userConfigVersion, hardwareModules.rightModuleInfo.userConfigVersion);
     });
 
+/** Why the save path turns a save away before it writes, or undefined when it can write. */
+export const getSaveBlock = createSelector(
+    getShowFirmwareUpgradePanel, getUserConfiguration, deviceState,
+    (showFirmwareUpgrade, userConfiguration, device): SaveBlock | undefined => {
+        if (showFirmwareUpgrade) {
+            return 'firmwareUpgrade';
+        }
+        if (userConfiguration.hostConnections.length > HOST_CONNECTION_COUNT_MAX) {
+            return 'hostConnections';
+        }
+        if (isUserConfigVersionHigherThanFirmware(userConfiguration.getSemanticVersion(), device.modules.rightModuleInfo?.userConfigVersion)) {
+            return 'configurationVersion';
+        }
+        return undefined;
+    },
+);
+/** Whether Agent is doing something that a save must not interrupt. */
+export const isBusyForSave = createSelector(
+    isUserConfigLoading, isUserConfigSaving, updatingFirmware, isLeftHalfPairing, getDongleState,
+    (loading, saving, updating, leftHalfPairing, dongle) =>
+        loading || saving || updating || leftHalfPairing || dongle.operation !== DongleOperations.None,
+);
+
 export const getUserConfigHistoryState = (state: AppState) => state.userConfigurationHistory;
 export const getUserConfigHistoryComponentState = createSelector(
     runningInElectron,
@@ -953,3 +986,5 @@ export const getApplicationSettings = createSelector(
             detectSharedConfigurationChanges
         };
     });
+
+export { getMcpDeviceInfo } from './mcp-device-info.selector';

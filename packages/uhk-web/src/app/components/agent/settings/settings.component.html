@@ -211,8 +211,130 @@
     </div>
 </div>
 
+<div class="col-12 mt-3" *ngIf="runningInElectron$ | async">
+    <ng-container *ngIf="mcpStatus$ | async as ai">
+        <h2 class="h5">AI access</h2>
+        <p class="small text-muted mb-2">These settings take effect at once. You do not need to click Save to keyboard.</p>
+        <div class="checkbox mb-0 mt-0">
+            <label>
+                <input type="checkbox" [checked]="ai.enabled"
+                       (change)="configureMcp({ enabled: $event.target.checked })">
+                Allow AI clients to read and change your keymaps and macros
+            </label>
+            <circle-tooltip class="ms-1" [tooltip]="aiAccessTooltip" [width]="420" />
+        </div>
+        <div class="checkbox mb-0 mt-0">
+            <label>
+                <input type="checkbox" [checked]="ai.allowSave" [disabled]="!ai.enabled"
+                       aria-describedby="ai-access-save-warning"
+                       (change)="configureMcp({ allowSave: $event.target.checked })">
+                Let AI clients save to the keyboard
+            </label>
+            <circle-tooltip class="ms-1" [tooltip]="aiSaveTooltip" [width]="420" />
+        </div>
+        <p id="ai-access-save-warning" class="small text-muted mb-2">
+            AI clients can save all unsaved changes, yours included, without asking you in Agent. Agent does not check what they save.
+        </p>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+            <div class="btn-group" role="group" aria-label="AI client">
+                <button *ngFor="let client of mcpClients"
+                        type="button"
+                        class="btn"
+                        [class.btn-primary]="mcpClient === client.id"
+                        [class.btn-default]="mcpClient !== client.id"
+                        [attr.aria-pressed]="mcpClient === client.id"
+                        (click)="mcpClient = client.id">{{ client.name }}</button>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label class="mb-0" for="ai-access-port">Port</label>
+                <input id="ai-access-port" type="number" [min]="mcpMinPort" [max]="mcpMaxPort"
+                       class="form-control ai-access-port"
+                       [value]="ai.port"
+                       (change)="configureMcp({ port: $event.target.valueAsNumber })">
+                <circle-tooltip [tooltip]="aiPortTooltip" [width]="330" />
+                <button type="button" class="btn btn-default ms-2" [disabled]="!ai.token"
+                        ngbTooltip="Connected clients lose access until you give them the new token. AI clients can no longer save until you allow it again."
+                        triggers="hover"
+                        container="body"
+                        (click)="configureMcp({ regenerateToken: true })">Regenerate token</button>
+                <button type="button"
+                        class="btn btn-default"
+                        [disabled]="!ai.token"
+                        [ngbTooltip]="showMcpToken ? 'Hide token' : 'Show token'"
+                        [attr.aria-label]="showMcpToken ? 'Hide token' : 'Show token'"
+                        [attr.aria-pressed]="showMcpToken"
+                        triggers="hover"
+                        container="body"
+                        (click)="showMcpToken = !showMcpToken">
+                    <fa-icon [icon]="showMcpToken ? faEyeSlash : faEye" [fixedWidth]="true"></fa-icon>
+                </button>
+            </div>
+        </div>
+
+        <ng-container *ngIf="ai.token && (mcpSnippets$ | async) as snippets">
+            <ng-container *ngIf="mcpClient === 'claudeCode'">
+                <p class="small mt-3 mb-1">Run this in a terminal:</p>
+                <ng-container *ngTemplateOutlet="connectSnippet; context: {
+                    id: 'claudeCode',
+                    snippet: snippets.claudeCode
+                }"></ng-container>
+            </ng-container>
+            <ng-container *ngIf="mcpClient === 'codex'">
+                <p class="small mt-3 mb-1">Add this to <code>~/.codex/config.toml</code>, then restart Codex:</p>
+                <ng-container *ngTemplateOutlet="connectSnippet; context: {
+                    id: 'codex',
+                    snippet: snippets.codex
+                }"></ng-container>
+            </ng-container>
+            <ng-container *ngIf="mcpClient === 'ollama'">
+                <p class="small mt-3 mb-1">Save this as <code>~/.config/ollmcp/mcp-servers/config.json</code>, then run <code>ollmcp -j ~/.config/ollmcp/mcp-servers/config.json</code> with a model that can call tools:</p>
+                <ng-container *ngTemplateOutlet="connectSnippet; context: {
+                    id: 'ollama',
+                    snippet: snippets.ollama
+                }"></ng-container>
+            </ng-container>
+            <p class="small text-muted mt-1">Keep the token private. After you regenerate it, update the client's configuration.</p>
+        </ng-container>
+
+        <ng-template #connectSnippet let-id="id" let-snippet="snippet">
+            <div class="ai-access-snippet">
+                <pre class="form-control font-monospace small mb-0">{{ showMcpToken ? snippet.full : snippet.masked }}</pre>
+                <button type="button"
+                        class="btn btn-default btn-sm ai-access-copy"
+                        [ngbTooltip]="copiedSnippet === id ? 'Copied' : 'Copy'"
+                        aria-label="Copy"
+                        triggers="hover"
+                        container="body"
+                        ngxClipboard
+                        [cbContent]="snippet.full"
+                        (cbOnSuccess)="onSnippetCopied(id)">
+                    <fa-icon [icon]="copiedSnippet === id ? faCheck : faCopy" [fixedWidth]="true"></fa-icon>
+                </button>
+            </div>
+        </ng-template>
+        <span class="visually-hidden" role="status">{{ copiedSnippet ? 'Copied to clipboard' : '' }}</span>
+        <p *ngIf="ai.error" class="text-danger mt-2" role="alert">{{ ai.error }}</p>
+    </ng-container>
+</div>
+
 <ng-template #keyLanguageTooltip>
     <p class="text-center mb-0">Controls scancode labels on the keymap and in scancode dropdowns. This is an Agent setting and is not saved to the keyboard. Choose the layout that matches your keycaps (US, UK, German, or Nordic).</p>
+</ng-template>
+
+<ng-template #aiAccessTooltip>
+    <p>AI clients on this computer, such as Claude Code, Codex or Ollama through ollmcp, can read your keymaps and macros, text macros included, and change them.</p>
+    <p class="mb-0">Their changes wait in Agent as unsaved changes. They reach the keyboard when you click Save to keyboard, unless you let AI clients save. Access continues while Agent is in the system tray.</p>
+</ng-template>
+
+<ng-template #aiSaveTooltip>
+    <p>AI clients can save without a click in Agent, and Agent shows a notice after each save. Leave it off to review every change before it reaches the keyboard.</p>
+    <p>Agent does not check what an AI client saves. A mistaken or manipulated client can save any macro, including one that runs when the keyboard starts, such as <code>$onInit</code>.</p>
+    <p class="mb-0">Regenerating the token or turning AI access off turns this off.</p>
+</ng-template>
+
+<ng-template #aiPortTooltip>
+    <p class="mb-0">Agent listens on this port, on this computer only. After you change it, update the connection in your AI client.</p>
 </ng-template>
 
 <ng-template #systemThemeTooltip>

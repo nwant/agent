@@ -33,11 +33,14 @@ import { EmptyAction } from '../actions/app';
 import {
     ActionTypes,
     ApplyUserConfigurationFromFileAction,
+    ForgetKeyboardConfigurationAction,
     LoadConfigFromDeviceReplyAction,
     LoadUserConfigSuccessAction,
     LoadUserConfigurationFromFileAction,
     NavigateToModuleSettings,
     PreviewUserConfigurationAction,
+    ApplyAiUserConfigurationAction,
+    RememberKeyboardConfigurationAction,
     SaveUserConfigSuccessAction,
     SelectModuleConfigurationAction,
     UserConfigurationNewerAction
@@ -72,12 +75,12 @@ import {
     CheckAreHostConnectionsPairedAction,
     HardwareModulesLoadedAction,
     ShowSaveToKeyboardButtonAction,
-    SaveConfigurationAction,
 } from '../actions/device';
 import { DeviceRendererService } from '../../services/device-renderer.service';
 import { UndoUserConfigData } from '../../models/undo-user-config-data';
 import { RouterState } from '../router-util.js';
 
+import { automaticSave } from './automatic-save';
 @Injectable()
 export class UserConfigEffects {
     private readonly actions$ = inject(Actions);
@@ -104,7 +107,7 @@ export class UserConfigEffects {
     addNewPairedDevives$ = createEffect(() => this.actions$
         .pipe(
             ofType(ActionTypes.AddNewPairedDevicesToHostConnections),
-            map(() => new SaveConfigurationAction(true))
+            automaticSave(this.store),
         ));
 
     changeDevice$ = createEffect(() => this.actions$
@@ -224,6 +227,7 @@ export class UserConfigEffects {
                     case "success": {
                         this.logService.config('[UserConfigEffect] Loaded user configuration', parsedUserConfiguration.userConfiguration);
                         result.push(new LoadUserConfigSuccessAction(parsedUserConfiguration.userConfiguration));
+                        result.push(new RememberKeyboardConfigurationAction());
                         result.push(new CheckAreHostConnectionsPairedAction());
 
                         if (route.state
@@ -235,6 +239,7 @@ export class UserConfigEffects {
                     }
 
                     case "newer": {
+                        result.push(new ForgetKeyboardConfigurationAction());
                         if (data.backupConfiguration.info === BackupUserConfigurationInfo.LastCompatible
                             || data.backupConfiguration.info === BackupUserConfigurationInfo.EarlierCompatible) {
                             const userConfig = new UserConfiguration().fromJsonObject(data.backupConfiguration.userConfiguration);
@@ -265,6 +270,7 @@ export class UserConfigEffects {
 
                     default: {
                         this.logService.error('Eeprom user-config parse error:', parsedUserConfiguration.error);
+                        result.push(new ForgetKeyboardConfigurationAction());
                         result.push(new BackupUserConfigurationAction(data.backupConfiguration));
                         if (data.backupConfiguration.info === BackupUserConfigurationInfo.LastCompatible
                             || data.backupConfiguration.info === BackupUserConfigurationInfo.EarlierCompatible) {
@@ -460,7 +466,10 @@ export class UserConfigEffects {
 
     previewUserConfiguration$ = createEffect(() => this.actions$
         .pipe(
-            ofType<PreviewUserConfigurationAction>(ActionTypes.PreviewUserConfiguration),
+            ofType<PreviewUserConfigurationAction | ApplyAiUserConfigurationAction>(
+                ActionTypes.PreviewUserConfiguration,
+                ActionTypes.ApplyAiUserConfiguration,
+            ),
             map(() => new ShowSaveToKeyboardButtonAction())
         )
     );

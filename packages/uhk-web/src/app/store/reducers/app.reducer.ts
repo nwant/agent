@@ -3,12 +3,14 @@ import {
     AppTheme,
     CommandLineArgs,
     DEFAULT_KEY_LANGUAGE,
+    DEFAULT_MCP_STATUS,
     DEFAULT_MACRO_GROUPING_SETTINGS,
     disableAgentUpgradeProtection,
     HardwareConfiguration,
     KeyboardLayout,
     KeyLanguage,
     MacroGroupingSettings,
+    McpStatus,
     Notification,
     NotificationType,
     runInElectron,
@@ -52,6 +54,7 @@ export interface State {
     sharedConfigurationFilePath?: string;
     detectSharedConfigurationChanges: boolean;
     sharedConfigChange?: SharedConfigApplyData;
+    mcp: McpStatus;
 }
 
 export const initialState: State = {
@@ -73,7 +76,8 @@ export const initialState: State = {
     everAttemptedSavingToKeyboard: false,
     macroGrouping: DEFAULT_MACRO_GROUPING_SETTINGS,
     udevFileContent: '',
-    detectSharedConfigurationChanges: false
+    detectSharedConfigurationChanges: false,
+    mcp: DEFAULT_MCP_STATUS,
 };
 
 export function reducer(
@@ -264,6 +268,12 @@ export function reducer(
                 minimizeToTray: (action as App.ToggleMinimizeToTrayAction).payload
             };
 
+        case App.ActionTypes.McpStatusChanged:
+            return {
+                ...state,
+                mcp: (action as App.McpStatusChangedAction).payload
+            };
+
         case App.ActionTypes.SetAppTheme:
             return {
                 ...state,
@@ -344,6 +354,7 @@ export const getUdevFileContent = (state: State): string => state.udevFileConten
 export const getAnimationEnabled = (state: State): boolean => state.animationEnabled;
 export const getMacroGroupingSettings = (state: State): MacroGroupingSettings => state.macroGrouping;
 export const getMinimizeToTray = (state: State): boolean => state.minimizeToTray;
+export const getMcpStatus = (state: State): McpStatus => state.mcp;
 export const getAppTheme = (state: State): AppTheme => state.appTheme;
 export const getKeyLanguage = (state: State): KeyLanguage => state.keyLanguage;
 export const getSharedConfigurationFilePath = (state: State): string | undefined => state.sharedConfigurationFilePath;
