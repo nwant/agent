@@ -166,8 +166,10 @@ export class SaveConfigurationAction implements Action {
     /**
      * @param payload - if true then save user configuration in the history
      * @param automatic - if true then Agent saves by itself, not because the user asked for a save
+     * @param selection - what to write instead of Agent's whole configuration: the keyboard's with some of the unsaved
+     * changes (Review changes' Save selected). The rest stay unsaved.
      */
-    constructor(public payload: boolean, public automatic = false) {
+    constructor(public payload: boolean, public automatic = false, public selection?: UserConfigurationJson) {
     }
 }
 

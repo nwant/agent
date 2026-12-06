@@ -1,0 +1,428 @@
+// Change colours (agreed for v0): added green with a +, changed blue, removed dashed purple, "uses what changed" a blue
+// outline. Red and yellow are kept for risk.
+$added: #198754;
+$changed: #0d6efd;
+$removed: #6f42c1;
+$red-flag: #dc3545;
+$yellow-flag: #e0a800;
+
+// The host is a column filling the page: the keyboard stays put, and only the list under it scrolls.
+:host {
+    min-height: 0;
+}
+
+.picture {
+    flex: none;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    // Room for the tint of a chosen row.
+    padding: 1rem 0.5rem;
+    margin: 0 -0.5rem;
+    // A row brought into view by previous / next stops clear of the edges.
+    scroll-padding: 1rem 0;
+}
+
+// Under the list, always on screen. Clear of Agent's Save to keyboard button, which floats at the bottom right.
+.actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.6rem 14rem 0.75rem 0;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.confirm {
+    flex: 1 1 20rem;
+}
+
+.select-all {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    cursor: pointer;
+}
+
+// The tick box sits left of a change's title and moves with it when the row is indented.
+.title-cell {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.tick {
+    flex: none;
+    margin: 0;
+    cursor: pointer;
+}
+
+// Where the keyboard is: a strip of the keymaps the change touches (larger), and under it a strip of the layers it
+// touches in the keymap shown. One picked look for both, the grey of a chosen row. The space is kept when a change has
+// nothing on the keys, so the keyboard doesn't jump while stepping.
+.where {
+    min-height: 4.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 0.4rem;
+}
+
+.strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.strip-item {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid rgba(128, 128, 128, 0.45);
+    border-radius: var(--bs-border-radius);
+    line-height: 1.2;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(128, 128, 128, 0.12);
+    }
+
+    &.picked {
+        background: rgba(128, 128, 128, 0.32);
+        border-color: rgba(128, 128, 128, 0.9);
+        cursor: default;
+    }
+
+    .keymaps > & {
+        font-size: 1.15rem;
+        font-weight: 600;
+        padding: 0.3rem 0.85rem;
+    }
+
+    .layers > & {
+        font-size: 0.875rem;
+        padding: 0.15rem 0.65rem;
+    }
+}
+
+.keyboard {
+    // Wide and short: sized by the window's height too, so the list keeps most of the screen.
+    width: min(100%, 900px, 90vh);
+    pointer-events: none;
+    user-select: none;
+    transition: opacity 0.2s;
+
+    // The keyboard component leaves room below itself for the keymap's description.
+    margin-bottom: -6%;
+
+    &.greyed {
+        opacity: 0.35;
+        filter: grayscale(1);
+    }
+}
+
+$shapes: '> rect, > path, > circle, > g > .svg-path, > g > .svg-circle';
+
+.keyboard ::ng-deep svg-keyboard {
+    // LED settings pictures: each key in the colour it lights, a label that reads on it, the keys not touched dim.
+    .review-lit {
+        #{$shapes} {
+            fill: var(--review-fill);
+        }
+
+        text, use, svg {
+            fill: var(--review-ink);
+        }
+    }
+
+    .review-dim {
+        opacity: 0.25;
+    }
+
+    .review-added, .review-changed {
+        #{$shapes} {
+            stroke-width: 2;
+        }
+
+        text, use, svg {
+            fill: #fff;
+        }
+    }
+
+    .review-added {
+        #{$shapes} {
+            fill: $added;
+            stroke: $added;
+        }
+    }
+
+    .review-changed {
+        #{$shapes} {
+            fill: $changed;
+            stroke: $changed;
+        }
+    }
+
+    .review-removed {
+        #{$shapes} {
+            stroke: $removed;
+            stroke-width: 3;
+            stroke-dasharray: 6 4;
+        }
+
+        text {
+            text-decoration: line-through;
+            opacity: 0.7;
+        }
+    }
+
+    .review-uses {
+        #{$shapes} {
+            stroke: $changed;
+            stroke-width: 3;
+        }
+    }
+
+    .review-plus {
+        font: bold 18px Helvetica, sans-serif;
+        fill: #fff;
+    }
+}
+
+.lit-note {
+    margin-bottom: 0.25rem;
+}
+
+// The filter row at the foot of the keyboard: chips in groups, the same picked grey as the strips.
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    margin-top: 0.25rem;
+}
+
+.chip-group {
+    display: flex;
+    gap: 0.3rem;
+}
+
+.chip {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid rgba(128, 128, 128, 0.45);
+    border-radius: 999px;
+    padding: 0.1rem 0.6rem;
+    line-height: 1.3;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.12);
+    }
+
+    &.on {
+        background: rgba(128, 128, 128, 0.32);
+        border-color: rgba(128, 128, 128, 0.9);
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.chip-count {
+    margin-left: 0.15rem;
+    color: var(--bs-secondary-color);
+}
+
+.flag-mark {
+    margin-right: 0.15rem;
+
+    &.red { color: $red-flag; }
+    &.yellow { color: $yellow-flag; }
+}
+
+.swatch {
+    display: inline-block;
+    width: 0.9em;
+    height: 0.9em;
+    margin-right: 0.3em;
+    vertical-align: -0.1em;
+    border-radius: 2px;
+
+    &.added { background: $added; }
+    &.changed { background: $changed; }
+    &.removed { border: 2px dashed $removed; }
+    &.uses { border: 2px solid $changed; }
+}
+
+// A colour change: a swatch and a plain name each side of the arrow. The swatch's edge keeps black and the page's own
+// colour visible.
+.colours {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.colour {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.colour-swatch {
+    display: inline-block;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 3px;
+    border: 1px solid rgba(128, 128, 128, 0.7);
+}
+
+// The list: areas, then keymaps under them, then changes. Told apart by size, indent and space, not lines.
+.area {
+    margin-bottom: 2rem;
+}
+
+.area-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    padding-bottom: 0.35rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+$pad: 0.5rem;
+
+.change-row {
+    // The tint of a chosen row reaches past the text, so the text stays where it was.
+    margin: 0 (-$pad) 0.35rem;
+    padding: 0.35rem $pad;
+    border-radius: var(--bs-border-radius);
+
+    &.keymap {
+        margin-bottom: 1rem;
+    }
+}
+
+// Every row ends in the same columns, measured from the list's right edge, so badges line up at any depth.
+.row-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5.25rem 5.5rem 14.5rem 2.5rem;
+    column-gap: 0.5rem;
+    align-items: center;
+}
+
+.col-who {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.col-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.col-open {
+    text-align: right;
+}
+
+.row-main {
+    cursor: pointer;
+
+    .keymap > & {
+        cursor: default;
+    }
+}
+
+.keymap-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+    color: var(--bs-secondary-color);
+}
+
+.line {
+    margin-left: 1.1rem;
+}
+
+.inside {
+    margin: 0.35rem 0 0 1.1rem;
+    cursor: auto;
+}
+
+.keymap > .inside {
+    margin-top: 0.25rem;
+}
+
+.detail {
+    margin-bottom: 0.5rem;
+}
+
+// Chosen: the whole change, with what is open under it. Grey, so it can't be read as one of the change colours.
+.change-row.chosen {
+    // See-through, because Agent's dark mode doesn't use Bootstrap's dark colours.
+    background: rgba(128, 128, 128, 0.16);
+    box-shadow: inset 3px 0 0 rgba(128, 128, 128, 0.8);
+}
+
+// Tags. What happened is a solid pill in its change colour; who made it is a plain outline; flags are tinted red or
+// yellow with a flag mark.
+%tag {
+    display: inline-block;
+    padding: 0.15em 0.55em;
+    font-size: 0.75em;
+    font-weight: 600;
+    line-height: 1.3;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.tag-type {
+    @extend %tag;
+    color: #fff;
+
+    &.added { background: $added; }
+    &.changed { background: $changed; }
+    &.removed { background: $removed; }
+}
+
+.tag-ai {
+    @extend %tag;
+    color: var(--bs-secondary-color);
+    border: 1px solid var(--bs-border-color);
+}
+
+.flag {
+    @extend %tag;
+    border: 1px solid;
+
+    &.red {
+        background: rgba($red-flag, 0.18);
+        border-color: $red-flag;
+    }
+
+    &.yellow {
+        background: rgba($yellow-flag, 0.2);
+        border-color: $yellow-flag;
+    }
+
+    &.more {
+        border-color: rgba(128, 128, 128, 0.6);
+    }
+}
+
+.arrow {
+    min-width: 0.8em;
+}

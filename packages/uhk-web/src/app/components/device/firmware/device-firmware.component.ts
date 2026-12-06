@@ -20,6 +20,7 @@ import {
     flashFirmwareButtonDisabled,
     getFirmwareUpgradeState,
     getPlatform,
+    getUnsavedChanges,
     runningOnNotSupportedWindows,
     xtermLog
 } from '../../../store';
@@ -50,6 +51,8 @@ export class DeviceFirmwareComponent implements OnDestroy {
     firmwareUpgradeStates: FirmwareUpgradeState;
     runningOnNotSupportedWindows$: Observable<boolean>;
     firmwareUpgradeAllowed$: Observable<boolean>;
+    /** How many unsaved changes there are, so the page can say they stay unsaved. */
+    unsavedChanges$: Observable<number>;
 
     firmwareUpgradeFailed: boolean;
     firmwareUpgradeFailReasons = FirmwareUpgradeFailReason;
@@ -74,6 +77,7 @@ export class DeviceFirmwareComponent implements OnDestroy {
 
     constructor() {
         this.flashFirmwareButtonDisabled$ = this.store.select(flashFirmwareButtonDisabled);
+        this.unsavedChanges$ = this.store.select(getUnsavedChanges).pipe(map(changes => changes?.length ?? 0));
         this.xtermLog$ = this.store.select(xtermLog);
         this.hasLogText$ = this.xtermLog$.pipe(
             map(logs => (logs || []).some(log => log.message?.trim().length > 0))

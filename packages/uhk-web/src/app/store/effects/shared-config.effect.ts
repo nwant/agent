@@ -4,7 +4,7 @@ import { Store } from '@ngrx/store';
 import { EMPTY, from } from 'rxjs';
 import { catchError, map, mergeMap, switchMap, withLatestFrom } from 'rxjs/operators';
 
-import { LogService } from 'uhk-common';
+import { LogService, UserConfiguration } from 'uhk-common';
 
 import { SharedConfigService } from '../../services/shared-config.service';
 import {
@@ -21,7 +21,7 @@ import {
     DismissSharedConfigChangeAction,
     SharedConfigChangeDetectedAction,
 } from '../actions/app';
-import { ActionTypes as DeviceActionTypes } from '../actions/device';
+import { ActionTypes as DeviceActionTypes, type SaveToKeyboardSuccessAction } from '../actions/device';
 import { LoadUserConfigurationFromFileAction } from '../actions/user-config';
 import { updateUserConfigurationWithLastSaveInfo } from './user-config';
 
@@ -63,13 +63,15 @@ export class SharedConfigEffects {
                 this.store.select(getUserConfiguration),
                 this.store.select(getHardwareModules)
             ),
-            switchMap(([, filePath, userConfiguration, hardwareModules]) => {
+            switchMap(([action, filePath, userConfiguration, hardwareModules]) => {
                 if (!filePath) {
                     return EMPTY;
                 }
 
+                // What was written: after Save selected, that's not all of Agent's configuration.
+                const sent = (action as SaveToKeyboardSuccessAction).payload;
                 const newUserConfiguration = updateUserConfigurationWithLastSaveInfo(
-                    userConfiguration,
+                    sent ? new UserConfiguration().fromJsonObject(structuredClone(sent)) : userConfiguration,
                     hardwareModules.rightModuleInfo
                 );
                 const asString = JSON.stringify(newUserConfiguration.toJsonObject(), null, 2);

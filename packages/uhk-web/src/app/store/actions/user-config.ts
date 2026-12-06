@@ -69,6 +69,12 @@ export class LoadUserConfigAction implements Action {
 
 export class LoadConfigFromDeviceAction implements Action {
     type = ActionTypes.LoadConfigFromDevice;
+
+    /**
+     * @param keepUnsaved - after a reconnect: if the keyboard still has what Agent last saw, put Agent's unsaved
+     * changes back on top of it instead of dropping them. Discard all leaves it off.
+     */
+    constructor(public keepUnsaved = false) {}
 }
 
 export class LoadConfigFromDeviceReplyAction implements Action {

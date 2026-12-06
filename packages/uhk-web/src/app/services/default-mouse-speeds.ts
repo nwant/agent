@@ -39,3 +39,6 @@ export function getDefaultMacMouseSpeeds(): MouseSpeedConfiguration {
         diagonalSpeedCompensation: false
     };
 }
+
+/** The settings the Reset PC / Mac default speeds buttons set. */
+export const MOUSE_SPEED_FIELDS: readonly string[] = Object.keys(getDefaultPcMouseSpeeds());

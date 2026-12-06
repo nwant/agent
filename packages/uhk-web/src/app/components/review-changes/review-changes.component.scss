@@ -1,0 +1,11 @@
+:host {
+    display: block;
+}
+
+.review-what {
+    font-size: 1.15em;
+}
+
+.review-summary li + li {
+    margin-top: 0.25rem;
+}

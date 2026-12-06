@@ -1,11 +1,13 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Observable, Subscription } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { faSlidersH } from '@fortawesome/free-solid-svg-icons';
 
 import { AppState,
     getConfigSizesProgressBarState,
     getRgbColorSpaceUsage,
+    getUnsavedChanges,
     getUserConfigHistoryComponentState,
     hasRecoverableLEDSpace,
     isUserConfigSaving
@@ -40,6 +42,10 @@ export class DeviceConfigurationComponent implements OnInit, OnDestroy {
     configSizesProgressBarState$: Observable<UhkProgressBarState>;
     userConfigHistoryState$: Observable<UserConfigHistoryComponentState>;
     rgbColorSpaceUsage$: Observable<number>;
+    /** What a reset takes away, unsaved changes included. */
+    resetMessage$: Observable<string>;
+    /** How many unsaved changes a reset would lose, so the page can offer Review changes first. */
+    unsavedChanges$: Observable<number>;
     savingUserConfig: boolean;
     faSlidersH = faSlidersH;
 
@@ -52,6 +58,12 @@ export class DeviceConfigurationComponent implements OnInit, OnDestroy {
         this.configSizesProgressBarState$ = this.store.select(getConfigSizesProgressBarState);
         this.userConfigHistoryState$ = this.store.select(getUserConfigHistoryComponentState);
         this.rgbColorSpaceUsage$ = this.store.select(getRgbColorSpaceUsage);
+        this.unsavedChanges$ = this.store.select(getUnsavedChanges).pipe(map(changes => changes?.length ?? 0));
+        this.resetMessage$ = this.store.select(getUnsavedChanges).pipe(map(changes => {
+            const unsaved = changes?.length ?? 0;
+            return 'The keyboard goes back to its factory configuration.'
+                + (unsaved ? ` Your ${unsaved} unsaved ${unsaved === 1 ? 'change is' : 'changes are'} lost too.` : '');
+        }));
         this.subscription.add(this.store.select(isUserConfigSaving).subscribe(x => this.savingUserConfig = x));
     }
 

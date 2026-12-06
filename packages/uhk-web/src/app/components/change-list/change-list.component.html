@@ -1,0 +1,257 @@
+@if (shown(); as view) {
+    <div class="picture">
+        <!-- Where the keyboard below is: the keymaps and layers the change touches, the one shown picked. -->
+        <div class="d-flex flex-wrap align-items-end gap-3 mb-1">
+            <div class="where me-auto">
+                @if (place(); as place) {
+                    <div class="strip keymaps" role="group" aria-label="Keymaps this change touches">
+                        @for (tab of keymapTabs(); track tab.keymap) {
+                            <button type="button" class="strip-item text-break" [class.picked]="tab.keymap === place.keymap"
+                                    [attr.aria-pressed]="tab.keymap === place.keymap" (click)="pickKeymap(tab.keymap)">{{ tab.keymapName }}</button>
+                        }
+                    </div>
+                    <div class="strip layers" role="group" aria-label="Layers this change touches">
+                        @for (tab of layerTabs(); track tab.layer) {
+                            <button type="button" class="strip-item" [class.picked]="tab === place"
+                                    [attr.aria-pressed]="tab === place" (click)="picked.set(tab)">{{ tab.layerName }}</button>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="text-end">
+                <div class="small text-body-secondary mb-1">{{ counts() }}</div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="!target(-1)" (click)="go(-1)"
+                            aria-label="Previous change" title="Previous change (←)">‹</button>
+                    <span class="small text-body-secondary">{{ step() >= 0 ? step() + 1 : '–' }} of {{ steps().length }}</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="!target(1)" (click)="go(1)"
+                            aria-label="Next change" title="Next change (→)">›</button>
+                </div>
+            </div>
+        </div>
+        @if (keyboard(); as board) {
+            @if (view.picture?.lighting?.note; as note) {
+                <div class="small text-body-secondary lit-note">{{ note }}</div>
+            }
+            <div class="keyboard" inert aria-hidden="true" [class.greyed]="!view.picture"
+                 [style.filter]="brightness(view.picture?.lighting?.brightness)"
+                 [reviewMarks]="view.picture?.marks ?? []" [reviewLighting]="view.picture?.lighting">
+                <svg-keyboard [backlightingMode]="plainBacklighting"
+                              [moduleConfig]="view.modules ?? []"
+                              [halvesInfo]="board.halvesInfo"
+                              [keyboardLayout]="board.layout"
+                              [capturingEnabled]="false"
+                              [uhkThemeColors]="board.themeColors"></svg-keyboard>
+            </div>
+        }
+        <!-- Filters for the list, by group; they double as the colour key. -->
+        <div class="filters small">
+            @for (group of chips(); track $index) {
+                <div class="chip-group" role="group" [attr.aria-label]="['What happened', 'Who made it', 'Flags'][$index]">
+                    @for (chip of group; track chip.id) {
+                        <button type="button" class="chip" [class.on]="filters().has(chip.id)" [attr.aria-pressed]="filters().has(chip.id)"
+                                [disabled]="!chip.count && !filters().has(chip.id)" (click)="toggleFilter(chip.id)">
+                            @switch (chip.id) {
+                                @case ('added') { <span class="swatch added"></span> }
+                                @case ('changed') { <span class="swatch changed"></span> }
+                                @case ('removed') { <span class="swatch removed"></span> }
+                                @case ('red') { <span class="flag-mark red" aria-hidden="true">⚑</span> }
+                                @case ('yellow') { <span class="flag-mark yellow" aria-hidden="true">⚑</span> }
+                            }
+                            {{ chip.label }} <span class="chip-count">{{ chip.count }}</span>
+                        </button>
+                    }
+                </div>
+            }
+            <span class="text-body-secondary"><span class="swatch uses"></span>Uses what changed</span>
+            @if (filters().size) {
+                <span class="ms-auto text-body-secondary">
+                    Showing {{ steps().length }} of {{ allChanges().length }}
+                    · <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="filters.set(emptyFilters)">Clear</button>
+                </span>
+            }
+        </div>
+    </div>
+}
+
+<div class="list">
+    @if (steps().length) {
+        <label class="select-all small">
+            <input type="checkbox" class="form-check-input tick" [checked]="allShownTicked()" [indeterminate]="someShownTicked() && !allShownTicked()"
+                   (change)="tickAllShown($any($event.target).checked)">
+            Select all{{ filters().size ? ' shown' : '' }}
+        </label>
+    }
+    @for (area of areas(); track area.id) {
+        <section class="area">
+            <h2 class="area-title">{{ area.title }}</h2>
+            <ul class="list-unstyled mb-0">
+                @for (row of area.rows; track row.id) {
+                    <ng-container *ngTemplateOutlet="changeRow; context: { $implicit: row }" />
+                }
+            </ul>
+        </section>
+    } @empty {
+        @if (filters().size) {
+            <p class="text-body-secondary mb-4">No change matches these filters.</p>
+        }
+    }
+
+</div>
+
+<!-- Always on screen under the list: act on the ticked changes, or on all of them. -->
+<div class="actions">
+    @if (confirming(); as action) {
+        <div class="small confirm">
+            @if (action === 'discard') {
+                @if (tickedNow().length === 1) {
+                    Discard this change? It goes back to what's on the keyboard; this can't be undone.
+                } @else {
+                    Discard {{ tickedNow().length }} changes? They go back to what's on the keyboard; this can't be undone.
+                }
+                @if (alongWith().length) {
+                    <div>Also goes back, since it can't stay without {{ tickedNow().length === 1 ? 'it' : 'them' }}: <strong>{{ alongWith().join(', ') }}</strong></div>
+                }
+            } @else {
+                Save {{ tickedNow().length === 1 ? 'this change' : tickedNow().length + ' changes' }} to the keyboard? The rest stay unsaved.
+                @if (alongWith().length) {
+                    <div>Also saved, since {{ tickedNow().length === 1 ? 'it' : 'they' }} can't work without: <strong>{{ alongWith().join(', ') }}</strong></div>
+                }
+            }
+            @if (tickedHidden()) {
+                <div class="text-body-secondary">{{ tickedHidden() }} of them {{ tickedHidden() === 1 ? 'is' : 'are' }} hidden by the filters.</div>
+            }
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm" [class]="action === 'discard' ? 'btn-danger' : 'btn-primary'" [disabled]="!canDiscard()"
+                    (click)="confirmSelection()">{{ action === 'discard' ? 'Discard' : 'Save' }} {{ tickedNow().length }}</button>
+            <button type="button" class="btn btn-link btn-sm" (click)="confirming.set(undefined)">Cancel</button>
+        </div>
+    } @else if (confirmingAll()) {
+        <span class="small">Discard all unsaved changes@if (list().aiCount) { ({{ list().aiCount }} by an AI client)}? This can't be undone.</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-danger btn-sm" [disabled]="!canDiscard()" (click)="confirmDiscardAll()">Discard all</button>
+            <button type="button" class="btn btn-link btn-sm" (click)="confirmingAll.set(false)">Keep</button>
+        </div>
+    } @else {
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="!canDiscard() || !tickedNow().length"
+                    (click)="confirming.set('discard')">Discard selected@if (tickedNow().length) { ({{ tickedNow().length }})}</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" [disabled]="!canDiscard() || !tickedNow().length"
+                    (click)="confirming.set('save')">Save selected@if (tickedNow().length) { ({{ tickedNow().length }})}</button>
+            <button type="button" class="btn btn-link btn-sm text-danger" [disabled]="!canDiscard()" (click)="confirmingAll.set(true)">Discard all</button>
+        </div>
+    }
+</div>
+
+<ng-template #changeRow let-row>
+    <li class="change-row" [attr.data-row]="row.id" [class.chosen]="selected() === row" [class.keymap]="row.holds === 'keymap'">
+        <div class="row-main" (click)="clickRow(row, $event)">
+            <!-- Title, then the same columns on every row: what happened, who, flags, Open. -->
+            <div class="row-head">
+                @if (row.holds === 'keymap') {
+                    <h3 class="keymap-title text-break">{{ row.title }}</h3>
+                } @else {
+                    <span class="title-cell">
+                        @if (changeIds().has(row.id)) {
+                            <input type="checkbox" class="form-check-input tick" [checked]="isTicked(row)" (click)="$event.stopPropagation()"
+                                   (change)="tick(row, $any($event.target).checked)" [attr.aria-label]="'Select ' + row.title">
+                        }
+                        <button type="button" class="btn btn-link p-0 text-start text-break fw-semibold text-decoration-none text-reset title"
+                                [attr.aria-expanded]="canOpen(row) ? isOpen(row) : null" [attr.aria-current]="selected() === row ? 'true' : null">
+                            <span aria-hidden="true" class="d-inline-block me-1 arrow">{{ canOpen(row) ? (isOpen(row) ? '▾' : '▸') : '' }}</span>{{ row.title }}
+                        </button>
+                    </span>
+                }
+                <span class="col-type">
+                    @if (row.change) {
+                        <span class="tag-type" [class]="row.change">{{ typeLabels[row.change] }}</span>
+                    }
+                </span>
+                <span class="col-who">
+                    @for (who of who(row); track who) {
+                        <span class="tag-ai" [class.user]="who === 'User'" [ngbTooltip]="who === 'AI' ? 'Made by an AI client' : 'Made by the user, in Agent'" container="body" placement="top" tabindex="0">{{ who }}</span>
+                    }
+                </span>
+                <span class="col-flags">
+                    @for (flag of shownFlags(row).slice(0, 2); track flag) {
+                        <span class="flag" [class]="flagColours[flag]" [ngbTooltip]="flagHover(row, flag)" container="body" placement="top" tabindex="0"><span aria-hidden="true">⚑ </span>{{ riskLabels[flag] }}</span>
+                    }
+                    @if (shownFlags(row).length > 2) {
+                        <span class="flag more" [ngbTooltip]="moreFlags(row)" container="body" placement="top" tabindex="0">+{{ shownFlags(row).length - 2 }}</span>
+                    }
+                </span>
+                <span class="col-open">
+                    @if (row.link; as link) {
+                        <a class="small" [routerLink]="link.route" [queryParams]="link.query" [attr.aria-label]="'Open ' + link.label">Open</a>
+                    }
+                </span>
+            </div>
+            @if (row.colours; as colours) {
+                <div class="line colours">
+                    <ng-container *ngTemplateOutlet="colourWord; context: { $implicit: colours.before }" />
+                    <span aria-label="to">→</span>
+                    <ng-container *ngTemplateOutlet="colourWord; context: { $implicit: colours.after }" />
+                </div>
+            } @else if (row.line) {
+                <div class="line text-break">{{ row.line }}</div>
+            }
+            @if (row.needs.length) {
+                <div class="line small text-body-secondary">Can only be kept together with: {{ row.needs.join(', ') }}</div>
+            }
+        </div>
+        @if (isOpen(row)) {
+            <div class="inside">
+                @if (row.detail) {
+                    <div class="detail"><ng-container *ngTemplateOutlet="exact; context: { $implicit: row.detail }" /></div>
+                }
+                @if (row.rows.length) {
+                    <ul class="list-unstyled mb-0">
+                        @for (inner of shownRows(row); track inner.id) {
+                            <ng-container *ngTemplateOutlet="changeRow; context: { $implicit: inner }" />
+                        }
+                    </ul>
+                    @if (shownRows(row).length < row.rows.length) {
+                        <button type="button" class="btn btn-link btn-sm p-0" (click)="showAll(row)">Show all {{ row.rows.length }}</button>
+                    }
+                }
+            </div>
+        }
+    </li>
+</ng-template>
+
+<ng-template #colourWord let-colour>
+    <span class="colour" [ngbTooltip]="colour.rgb" container="body" placement="top" tabindex="0">
+        <span class="colour-swatch" [style.background]="colour.hex" aria-hidden="true"></span>{{ colour.name }}
+    </span>
+</ng-template>
+
+<ng-template #exact let-detail>
+    @if (detail.kind === 'values') {
+        <div class="row gy-2 small">
+            <div class="col-md-6">
+                <div class="fw-semibold">On keyboard</div>
+                <pre class="text-wrap text-break mb-0">{{ detail.before === null ? detail.missing : (detail.before | json) }}</pre>
+            </div>
+            <div class="col-md-6">
+                <div class="fw-semibold">After saving</div>
+                <pre class="text-wrap text-break mb-0">{{ detail.after === null ? detail.missing : (detail.after | json) }}</pre>
+            </div>
+        </div>
+    } @else if (detail.kind === 'macros') {
+        @for (macro of detail.macros; track macro.name) {
+            <div class="small fw-semibold mt-2">{{ macro.name }} · Macro {{ macro.change }}</div>
+            @if (macro.change !== 'removed') {
+                <div class="small mb-1">Looped {{ macro.looped ? 'Yes' : 'No' }} · Private {{ macro.isPrivate ? 'Yes' : 'No' }}</div>
+                <ol class="small mb-0">
+                    @for (step of macro.steps; track $index) {
+                        <li>
+                            <div class="fw-semibold">{{ step.type }}</div>
+                            <pre class="overflow-auto mb-1" [textContent]="step.text"></pre>
+                        </li>
+                    }
+                </ol>
+            }
+        }
+    }
+</ng-template>

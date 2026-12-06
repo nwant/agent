@@ -1,9 +1,10 @@
 import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { Store } from '@ngrx/store';
-import { AppState, getUserConfiguration } from '../../../store';
+import { AppState, getUnsavedChanges, getUserConfiguration } from '../../../store';
 import { SetUserConfigurationValueAction } from '../../../store/actions/user-config';
 import { SliderProps } from '../../slider-wrapper/slider-wrapper.component';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { faSlidersH } from '@fortawesome/free-solid-svg-icons';
 import { ResetPcMouseSpeedSettingsAction, ResetMacMouseSpeedSettingsAction } from '../../../store/actions/device';
 
@@ -19,6 +20,8 @@ const MOUSE_MOVE_VALUE_MULTIPLIER = 25;
     }
 })
 export class MouseSpeedComponent implements OnInit, OnDestroy {
+    /** A reset saves the speeds to the keyboard at once, and only them. */
+    resetSpeedsMessage$: Observable<string>;
     mouseMoveInitialSpeed: number;
     mouseMoveBaseSpeed: number;
     mouseMoveAcceleration: number;
@@ -52,6 +55,12 @@ export class MouseSpeedComponent implements OnInit, OnDestroy {
     private userConfigSubscription: Subscription;
 
     ngOnInit(): void {
+        this.resetSpeedsMessage$ = this.store.select(getUnsavedChanges).pipe(map(changes => {
+            // Changes to the speeds themselves are replaced by the defaults; anything else stays unsaved.
+            const unsaved = changes?.length ?? 0;
+            return 'The default speeds are saved to the keyboard at once.'
+                + (unsaved ? ' Only the speeds are: your other unsaved changes stay unsaved, in Review changes.' : '');
+        }));
         this.userConfigSubscription = this.store.select(getUserConfiguration)
             .subscribe(config => {
                 this.mouseMoveInitialSpeed = this.toDisplayMoveSpeed(config.mouseMoveInitialSpeed);
