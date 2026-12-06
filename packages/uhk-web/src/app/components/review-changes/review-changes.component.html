@@ -1,0 +1,129 @@
+@let app = mode() === 'app';
+@if (showSummary()) {
+    <ol class="review-summary list-unstyled mb-3">
+        @for (entry of review().entries; track entry.id) {
+            <li>
+                <button type="button" class="btn btn-link p-0 text-start" (click)="jumpTo(entry)">
+                    <span class="fw-semibold">{{ entry.title }}</span>@if (entry.line) {<span>: {{ entry.line }}</span>}
+                </button>
+                @if (entry.aiTagged) {
+                    <span class="badge text-bg-primary ms-1">AI</span>
+                }
+                @for (flag of entry.riskFlags; track flag) {
+                    <span class="badge text-bg-warning ms-1" [ngbTooltip]="riskDescriptions[flag]" container="body" tabindex="0">{{ riskLabels[flag] }}</span>
+                }
+            </li>
+        }
+    </ol>
+}
+<ul class="list-unstyled mb-4">
+    @for (entry of review().entries; track entry.id) {
+        <li class="border-top py-3" [id]="anchor(entry)">
+            @if (entry.line) {
+                <div class="mb-2">
+                    <div class="small text-body-secondary">What changed</div>
+                    <p class="review-what mb-0">{{ entry.line }}</p>
+                </div>
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                @if (entry.link; as link) {
+                    <ng-container *ngTemplateOutlet="titleLink; context: { $implicit: link, text: entry.title }" />
+                } @else {
+                    <span class="fw-semibold text-break">{{ entry.title }}</span>
+                }
+                @if (entry.changeLabel) {
+                    <span class="small">{{ entry.changeLabel }}</span>
+                }
+                @if (entry.aiTagged) {
+                    <span class="badge text-bg-primary">AI</span>
+                }
+                @for (flag of entry.riskFlags; track flag) {
+                    <span class="badge text-bg-warning" [ngbTooltip]="riskDescriptions[flag]" container="body" tabindex="0">{{ riskLabels[flag] }}</span>
+                }
+                @if (entry.discardable) {
+                    <span class="ms-auto">
+                        @if (confirming() === entry.id) {
+                            <span class="small me-1">Discard this change?</span>
+                            <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="busy() || !canDiscard()" (click)="confirmDiscard(entry)">Discard</button>
+                            <button type="button" class="btn btn-link btn-sm" (click)="confirming.set('')">Keep</button>
+                        } @else {
+                            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="busy() || !canDiscard()" (click)="confirming.set(entry.id)">Discard</button>
+                        }
+                    </span>
+                }
+            </div>
+            @switch (entry.detail.kind) {
+                @case ('values') {
+                    @let detail = $any(entry.detail);
+                    <div class="row gy-2">
+                        <div class="col-md-6">
+                            <div class="small fw-semibold">On keyboard</div>
+                            <pre class="text-wrap text-break mb-0">{{ detail.before === null ? detail.missing : (detail.before | json) }}</pre>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="small fw-semibold">After saving</div>
+                            <pre class="text-wrap text-break mb-0">{{ detail.after === null ? detail.missing : (detail.after | json) }}</pre>
+                        </div>
+                    </div>
+                }
+                @case ('macros') {
+                    @let macros = $any(entry.detail).macros;
+                    @for (macro of macros; track macro.name) {
+                        <ng-container *ngTemplateOutlet="macroSteps; context: { $implicit: macro }" />
+                    }
+                }
+            }
+            @if (entry.relatedLinks; as links) {
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    @for (link of links; track link.label) {
+                        @if (app) {
+                            <button type="button" class="btn btn-link p-0" (click)="open.emit(link)">{{ link.label }}</button>
+                        } @else {
+                            <a [routerLink]="link.route">{{ link.label }}</a>
+                        }
+                    }
+                </div>
+            }
+        </li>
+    }
+</ul>
+
+<div class="d-flex flex-wrap align-items-center gap-2">
+    @if (app) {
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !canSave()" (click)="save.emit()">Save all to keyboard</button>
+    }
+    @if (confirmingAll()) {
+        <span class="small">Discard all {{ review().count }} unsaved {{ review().count === 1 ? 'change' : 'changes' }}@if (review().aiCount) { ({{ review().aiCount }} by an AI client)}? This can't be undone.</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="busy() || !canDiscard()" (click)="confirmDiscardAll()">Discard all</button>
+        <button type="button" class="btn btn-link btn-sm" (click)="confirmingAll.set(false)">Keep</button>
+    } @else {
+        <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="busy() || !canDiscard()" (click)="confirmingAll.set(true)">Discard all</button>
+    }
+</div>
+
+<ng-template #titleLink let-link let-text="text">
+    @if (mode() === 'app') {
+        <button type="button" class="btn btn-link p-0 fw-semibold text-break text-start align-baseline" [title]="'Open ' + link.label + ' in Agent'"
+                (click)="open.emit(link)">{{ text }}</button>
+    } @else {
+        <a class="fw-semibold text-break" [routerLink]="link.route" [queryParams]="link.query">{{ text }}</a>
+    }
+</ng-template>
+
+<ng-template #macroSteps let-macro>
+    @if (macro.change !== 'removed') {
+        <p class="small mb-2">Looped {{ macro.looped ? 'Yes' : 'No' }} · Private {{ macro.isPrivate ? 'Yes' : 'No' }}</p>
+        @if (macro.steps.length) {
+            <ol class="mb-0">
+                @for (step of macro.steps; track $index) {
+                    <li class="mb-2">
+                        <div class="small fw-semibold">{{ step.type }}</div>
+                        <pre class="overflow-auto mb-0" [textContent]="step.text"></pre>
+                    </li>
+                }
+            </ol>
+        } @else {
+            <p class="mb-0">This macro has no actions.</p>
+        }
+    }
+</ng-template>

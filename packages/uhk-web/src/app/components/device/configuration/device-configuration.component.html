@@ -47,12 +47,17 @@
         <button class="btn btn-danger"
                 mwlConfirmationPopover
                 popoverTitle="Are you sure?"
+                [popoverMessage]="resetMessage$ | async"
                 placement="bottom"
                 confirmText="Yes"
                 cancelText="No"
                 [disabled]="savingUserConfig"
                 (confirm)="resetUserConfiguration()">Reset device configuration
         </button>
+        <p *ngIf="(unsavedChanges$ | async) as unsaved" class="text-body-secondary small mt-2 mb-0">
+            You have {{ unsaved }} unsaved {{ unsaved === 1 ? 'change' : 'changes' }}. A reset loses {{ unsaved === 1 ? 'it' : 'them' }}:
+            save what you want to keep first, in <a routerLink="/proposed-changes">Review changes</a>.
+        </p>
     </li>
 </ul>
 

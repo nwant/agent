@@ -25,6 +25,7 @@ import { FadeTimeoutSliderComponent } from './components/device/led-settings/fad
 import { DonglePairingPanelComponent } from './components/device/dongle-pairing-panel/dongle-pairing-panel.component';
 import { HalvesPairingPanelComponent } from './components/device/halves-pairing-panel/halves-pairing-panel.component';
 import { SharedConfigChangePanelComponent } from './components/shared-config-change-panel/shared-config-change-panel.component';
+import { KeyboardSvgModule } from './components/svg/keyboard-svg.module';
 import { KeyboardSliderComponent } from './components/keyboard/slider';
 import {
     AdvancedSettingsPageComponent,
@@ -78,25 +79,6 @@ import { CaptureKeystrokeButtonComponent } from './components/popover/widgets/ca
 import { IconComponent } from './components/popover/widgets/icon';
 import { AboutComponent, SettingsComponent, ContributorBadgeComponent } from './components/agent';
 import { SecondSideMenuContainerComponent, SideMenuComponent } from './components/side-menu';
-import { SvgKeyboardComponent } from './components/svg/keyboard';
-import {
-    SvgIconTextKeyComponent,
-    SvgKeyboardKeyComponent,
-    SvgKeystrokeKeyComponent,
-    SvgMouseClickKeyComponent,
-    SvgMouseKeyComponent,
-    SvgMouseMoveKeyComponent,
-    SvgMouseScrollKeyComponent,
-    SvgMouseSpeedKeyComponent,
-    SvgOneLineTextKeyComponent,
-    SvgSecondaryRoleComponent,
-    SvgSingleIconKeyComponent,
-    SvgSwitchKeymapKeyComponent,
-    SvgTextIconKeyComponent,
-    SvgTwoLineTextKeyComponent
-} from './components/svg/keys';
-import { SvgModuleComponent } from './components/svg/module';
-import { SvgSpriteImage } from './components/svg/svg-sprite-image';
 import { SvgKeyboardWrapComponent } from './components/svg/wrap';
 import { appRoutingProviders, routing } from './app.routes';
 import { UhkAgentIconComponent } from './components/uhk-icon/uhk-agent-icon.component';
@@ -154,7 +136,6 @@ import { UhkDeviceLoadingGuard } from './services/uhk-device-loading.guard';
 import { XtermComponent } from './components/xterm/xterm.component';
 import { ZephyrTerminalComponent } from './components/zephyr-terminal/zephyr-terminal.component';
 import { SliderWrapperComponent } from './components/slider-wrapper/slider-wrapper.component';
-import { EditableTextComponent } from './components/editable-text/editable-text.component';
 import { Autofocus } from './directives/autofocus/autofocus.directive';
 import { NgSelectMaxHeight } from './directives/ng-select-max-height';
 import { UhkDeviceBootloaderNotActiveGuard } from './services/uhk-device-bootloader-not-active.guard';
@@ -207,23 +188,7 @@ import appInitFactory from './services/app-init-factory';
         DonglePairingPanelComponent,
         HalvesPairingPanelComponent,
         SharedConfigChangePanelComponent,
-        SvgIconTextKeyComponent,
-        SvgKeyboardKeyComponent,
-        SvgKeystrokeKeyComponent,
-        SvgMouseKeyComponent,
-        SvgMouseClickKeyComponent,
-        SvgMouseMoveKeyComponent,
-        SvgMouseScrollKeyComponent,
-        SvgMouseSpeedKeyComponent,
-        SvgOneLineTextKeyComponent,
-        SvgSingleIconKeyComponent,
-        SvgSwitchKeymapKeyComponent,
-        SvgTextIconKeyComponent,
-        SvgTwoLineTextKeyComponent,
-        SvgKeyboardKeyComponent,
         SvgKeyboardWrapComponent,
-        SvgKeyboardComponent,
-        SvgModuleComponent,
         LayerOptionComponent,
         LayersComponent,
         PopoverComponent,
@@ -257,7 +222,6 @@ import appInitFactory from './services/app-init-factory';
         AboutComponent,
         ContributorBadgeComponent,
         SettingsComponent,
-        SvgSpriteImage,
         KeyboardSliderComponent,
         CancelableDirective,
         DragAndDropDirective,
@@ -283,7 +247,6 @@ import appInitFactory from './services/app-init-factory';
         XtermComponent,
         ZephyrTerminalComponent,
         SliderWrapperComponent,
-        EditableTextComponent,
         Autofocus,
         NgSelectMaxHeight,
         RestoreUserConfigurationComponent,
@@ -293,7 +256,6 @@ import appInitFactory from './services/app-init-factory';
         HelpPageComponent,
         ExternalUrlDirective,
         SecondSideMenuContainerComponent,
-        SvgSecondaryRoleComponent,
         TypingBehaviorPage,
         UdevRulesComponent,
         HighlightArrowComponent,
@@ -309,6 +271,7 @@ import appInitFactory from './services/app-init-factory';
         BrowserAnimationsModule,
         FontAwesomeModule,
         FormsModule,
+        KeyboardSvgModule,
         routing,
         MonacoEditorModule,
         NgSelectModule,

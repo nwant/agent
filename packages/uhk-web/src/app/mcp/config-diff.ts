@@ -70,7 +70,7 @@ const SAVE_METADATA = new Set([
 const same = (first: unknown, second: unknown) => JSON.stringify(first) === JSON.stringify(second);
 
 // Macro indexes point into each side's own macro list, so compare and report the macro name instead.
-function resolveMacro(action: KeyActionJson, macros: MacroJson[]): KeyActionJson {
+export function resolveMacro(action: KeyActionJson, macros: MacroJson[]): KeyActionJson {
     if (!action || typeof action.macroIndex !== 'number') {
         return action;
     }

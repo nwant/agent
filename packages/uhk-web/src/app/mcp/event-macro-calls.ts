@@ -16,7 +16,7 @@ interface MacroCalls {
     unknown: boolean;
 }
 
-function readCalls(macro: MacroJson): MacroCalls {
+export function readCalls(macro: MacroJson): MacroCalls {
     const calls: MacroCalls = { names: new Set(), unknown: false };
     for (const action of macro.macroActions) {
         if (action.macroActionType !== macroActionType.CommandMacroAction || typeof action.command !== 'string') {

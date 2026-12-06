@@ -5,6 +5,7 @@
 <button class="btn btn-danger mouse-speed-reset-button"
         mwlConfirmationPopover
         popoverTitle="Are you sure?"
+        [popoverMessage]="resetSpeedsMessage$ | async"
         placement="bottom"
         confirmText="Yes"
         cancelText="No"
@@ -13,6 +14,7 @@
 <button class="btn btn-danger mouse-speed-reset-button"
         mwlConfirmationPopover
         popoverTitle="Are you sure?"
+        [popoverMessage]="resetSpeedsMessage$ | async"
         placement="bottom"
         confirmText="Yes"
         cancelText="No"

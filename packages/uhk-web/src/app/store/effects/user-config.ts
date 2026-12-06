@@ -40,6 +40,7 @@ import {
     NavigateToModuleSettings,
     PreviewUserConfigurationAction,
     ApplyAiUserConfigurationAction,
+    LoadConfigFromDeviceAction,
     RememberKeyboardConfigurationAction,
     SaveUserConfigSuccessAction,
     SelectModuleConfigurationAction,
@@ -52,12 +53,16 @@ import { FileDialogService, SaveFileResult } from '../../services/file-dialog.se
 import { Uhk80MigratorService } from '../../services/uhk80-migrator.service';
 import {
     AppState,
+    getAiTags,
     getConnectedDevice,
     getHardwareModules,
+    getKeyboardBaseline,
     getPrevUserConfiguration,
     getRouterState,
     getUserConfiguration,
     disableUpdateAgentProtection,
+    getUnsavedChanges,
+    saveToKeyboardStateSelector,
 } from '../index';
 import * as Keymaps from '../actions/keymap';
 import * as Macros from '../actions/macro';
@@ -74,12 +79,14 @@ import {
     ChangeDeviceAction,
     CheckAreHostConnectionsPairedAction,
     HardwareModulesLoadedAction,
+    HideSaveToKeyboardButton,
     ShowSaveToKeyboardButtonAction,
     SaveConfigurationAction,
 } from '../actions/device';
 import { DeviceRendererService } from '../../services/device-renderer.service';
 import { UndoUserConfigData } from '../../models/undo-user-config-data';
 import { RouterState } from '../router-util.js';
+import { diffUserConfiguration, type UserConfigurationJson } from '../../mcp/config-diff';
 
 @Injectable()
 export class UserConfigEffects {
@@ -193,10 +200,16 @@ export class UserConfigEffects {
         )
     );
 
+    /** Whether the reload asked for now should keep unsaved changes (see LoadConfigFromDeviceAction). */
+    private keepUnsavedOnReload = false;
+
     loadConfigFromDevice$ = createEffect(() => this.actions$
         .pipe(
-            ofType(ActionTypes.LoadConfigFromDevice),
-            tap(() => this.deviceRendererService.loadConfigurationFromKeyboard())
+            ofType<LoadConfigFromDeviceAction>(ActionTypes.LoadConfigFromDevice),
+            tap(action => {
+                this.keepUnsavedOnReload = action.keepUnsaved;
+                this.deviceRendererService.loadConfigurationFromKeyboard();
+            })
         ),
     { dispatch: false }
     );
@@ -208,9 +221,12 @@ export class UserConfigEffects {
                 this.store.select(getRouterState),
                 this.store.select(disableUpdateAgentProtection),
                 this.store.select(getConnectedDevice),
+                this.store,
             ),
-            mergeMap(([action, route, disableUpdateAgentProtection, uhkDeviceProduct]) => {
+            mergeMap(([action, route, disableUpdateAgentProtection, uhkDeviceProduct, state]) => {
                 const data: ConfigurationReply = action.payload;
+                const keepUnsaved = this.keepUnsavedOnReload;
+                this.keepUnsavedOnReload = false;
 
                 if (!data.success) {
                     return [new ShowNotificationAction({
@@ -229,6 +245,9 @@ export class UserConfigEffects {
                         result.push(new LoadUserConfigSuccessAction(parsedUserConfiguration.userConfiguration));
                         result.push(new RememberKeyboardConfigurationAction());
                         result.push(new CheckAreHostConnectionsPairedAction());
+                        if (keepUnsaved) {
+                            result.push(...keptUnsavedChanges(state, parsedUserConfiguration.userConfiguration));
+                        }
 
                         if (route.state
                             && !route.state.url.startsWith('/device/firmware')
@@ -464,13 +483,18 @@ export class UserConfigEffects {
     { dispatch: false }
     );
 
+    // Shows Save to keyboard for a configuration put in place as a whole. When that leaves nothing unsaved (the last
+    // change discarded on its own, say), hides it instead, unless a save is running: then the keyboard is about to differ.
     previewUserConfiguration$ = createEffect(() => this.actions$
         .pipe(
             ofType<PreviewUserConfigurationAction | ApplyAiUserConfigurationAction>(
                 ActionTypes.PreviewUserConfiguration,
                 ActionTypes.ApplyAiUserConfiguration,
             ),
-            map(() => new ShowSaveToKeyboardButtonAction())
+            withLatestFrom(this.store.select(getUnsavedChanges), this.store.select(saveToKeyboardStateSelector)),
+            map(([, changes, saveButton]) => changes?.length === 0 && !saveButton.showProgress
+                ? new HideSaveToKeyboardButton()
+                : new ShowSaveToKeyboardButtonAction())
         )
     );
 
@@ -567,6 +591,36 @@ function isNavigateToMacroSaveKey(action: Action): boolean {
 
     const keyAction = (action as Keymaps.SaveKeyAction).payload.keyAction;
     return keyAction.navigateToMacro && !keyAction.assignNewMacro;
+}
+
+/**
+ * After a reconnect: Agent's unsaved changes put back on top of what the keyboard sent, when the keyboard still has
+ * what Agent last saw (nothing saved from elsewhere meanwhile). Otherwise they are dropped, and the user is told.
+ */
+export function keptUnsavedChanges(state: AppState, loaded: UserConfiguration): Action[] {
+    const baseline = getKeyboardBaseline(state);
+    if (!baseline) {
+        return [];
+    }
+    const agentConfiguration = getUserConfiguration(state);
+    const unsaved = diffUserConfiguration(baseline, agentConfiguration.toJsonObject() as UserConfigurationJson).length;
+    if (!unsaved) {
+        return [];
+    }
+    const changes = `${unsaved} unsaved ${unsaved === 1 ? 'change' : 'changes'}`;
+    if (diffUserConfiguration(baseline, loaded.toJsonObject() as UserConfigurationJson).length) {
+        return [new ShowNotificationAction({
+            type: NotificationType.Warning,
+            message: `The keyboard's configuration changed while it was away, so Agent loaded it. Your ${changes} were dropped.`,
+        })];
+    }
+    return [
+        new ApplyAiUserConfigurationAction({ userConfiguration: agentConfiguration, aiTags: getAiTags(state) ?? [] }),
+        new ShowNotificationAction({
+            type: NotificationType.Info,
+            message: `The keyboard reconnected. Your ${changes} are still unsaved, in Review changes.`,
+        }),
+    ];
 }
 
 export function updateUserConfigurationWithLastSaveInfo(userConfiguration: UserConfiguration, rightModuleInfo: RightModuleInfo) {

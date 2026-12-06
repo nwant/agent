@@ -9,6 +9,10 @@ export class App {
     public static readonly minimizeToTrayChanged = 'app-minimize-to-tray-changed';
     public static readonly minimizeToTrayDisabledOnLinux = 'app-minimize-to-tray-disabled-on-linux';
     public static readonly setConfig = 'app-set-config';
+    /** The renderer's count of unsaved changes, so quitting can warn about them. */
+    public static readonly unsavedChangesChanged = 'app-unsaved-changes-changed';
+    /** The quit warning's Review changes button: the renderer opens Review changes. */
+    public static readonly openReviewChanges = 'app-open-review-changes';
 }
 
 export class AutoUpdate {

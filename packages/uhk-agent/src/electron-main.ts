@@ -1,5 +1,5 @@
 import settings from 'electron-settings';
-import { app, BrowserWindow, ipcMain, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, systemPreferences } from 'electron';
 import * as process from 'process';
 import setElectronSettingsConfig from './set-electron-settings-config';
 setElectronSettingsConfig();
@@ -15,7 +15,7 @@ import * as path from 'path';
 import * as url from 'url';
 import { UhkHidDevice, UhkOperations } from 'uhk-usb';
 
-import { getLogOptions } from 'uhk-common';
+import { getLogOptions, IpcEvents } from 'uhk-common';
 import { DeviceService } from './services/device.service';
 import { ElectronLogService } from './services/logger.service';
 import { AppUpdateService } from './services/app-update.service';
@@ -70,6 +70,14 @@ let trayService: TrayService;
 let mcpService: McpService;
 
 let areServicesInited = false;
+
+/** Unsaved changes in Agent, as the renderer last reported them; quitting asks first while there are any. */
+let unsavedChanges = 0;
+/** The user chose to quit anyway. */
+let quitConfirmed = false;
+ipcMain.on(IpcEvents.app.unsavedChangesChanged, (_event, count: number) => {
+    unsavedChanges = Number(count) || 0;
+});
 
 if (!areServicesInited) {
     logger.misc('[Electron Main] init services.');
@@ -241,7 +249,28 @@ async function createWindow() {
         logger.misc(`[Electron Main] render-process-gone, reason: ${details.reason} exitCode: ${details.exitCode}`);
     });
 
-    win.on('close', () => saveWindowState(win, logger));
+    // Quitting drops unsaved changes: ask first (the renderer keeps unsavedChanges up to date).
+    win.on('close', event => {
+        if (unsavedChanges > 0 && !quitConfirmed) {
+            const choice = dialog.showMessageBoxSync(win, {
+                type: 'warning',
+                buttons: ['Review changes', 'Cancel', 'Quit without saving'],
+                defaultId: 0,
+                cancelId: 1,
+                message: `You have ${unsavedChanges} unsaved ${unsavedChanges === 1 ? 'change' : 'changes'}.`,
+                detail: `${unsavedChanges === 1 ? 'It is' : 'They are'} lost when Agent quits. Review changes to save what you want to keep.`,
+            });
+            if (choice !== 2) {
+                event.preventDefault();
+                if (choice === 0) {
+                    win.webContents.send(IpcEvents.app.openReviewChanges);
+                }
+                return;
+            }
+            quitConfirmed = true;
+        }
+        saveWindowState(win, logger);
+    });
 }
 
 async function windowClosed() {

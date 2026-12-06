@@ -47,6 +47,7 @@ import {
     SaveToKeyboardSuccessAction,
     SaveToKeyboardSuccessFailed,
     SetPrivilegeOnLinuxReplyAction,
+    ShowSaveToKeyboardButtonAction,
     SkipFirmwareUpgradeAction,
     StartConnectionPollerAction,
     UpdateFirmwareFailedAction,
@@ -91,6 +92,8 @@ import { getSaveConfirmationChanges, SaveConfirmationService } from '../../servi
 import { DataStorageRepositoryService } from '../../services/datastorage-repository.service';
 import { RouterState } from '../router-util';
 import type { UserConfigurationJson } from '../../mcp/config-diff';
+import { connectionChangesOnly, settingChangesOnly } from '../../review/compose';
+import { MOUSE_SPEED_FIELDS } from '../../services/default-mouse-speeds';
 
 @Injectable()
 export class DeviceEffects {
@@ -258,7 +261,8 @@ export class DeviceEffects {
 
                     const result: Array<Action> = [
                         new ReadConfigSizesAction(),
-                        new LoadConfigFromDeviceAction(),
+                        // A reconnect (a replug, the restart after a firmware update) keeps unsaved changes.
+                        new LoadConfigFromDeviceAction(true),
                     ];
 
                     return result;
@@ -383,7 +387,19 @@ export class DeviceEffects {
                 }
 
                 const hardwareConfig = getHardwareConfiguration(state);
-                const configuration: UserConfigurationJson = userConfig.toJsonObject();
+                const agentConfiguration: UserConfigurationJson = userConfig.toJsonObject();
+                // Save selected writes the keyboard's configuration with some of the changes; the rest stay unsaved.
+                const asked = request.type === ActionTypes.SaveConfiguration ? request : undefined;
+                const baselineNow = getKeyboardBaseline(state);
+                // An automatic save (a host connection paired or removed) writes only the connection change; the
+                // user's other unsaved changes stay unsaved.
+                const selection = asked?.selection
+                    ?? (asked?.automatic && baselineNow ? connectionChangesOnly(baselineNow, agentConfiguration) : undefined);
+                // A firmware update or recovery writes back what the keyboard had, not Agent's unsaved changes; they
+                // stay unsaved and come back when the keyboard reconnects. Without a known keyboard configuration,
+                // Agent's is written, as before.
+                const keyboardConfiguration = isSave ? undefined : getKeyboardBaseline(state);
+                const configuration: UserConfigurationJson = selection ?? keyboardConfiguration ?? agentConfiguration;
                 const startWrite = new ConfigurationWriteStartedAction({ request, configuration, hardwareConfig });
                 const writesUserConfig = request.type !== ActionTypes.RecoveryDevice
                     || (request.payload !== UHK_DEVICE_IDS.UHK80_LEFT && request.payload !== UHK_DEVICE_IDS.UHK_DONGLE);
@@ -391,7 +407,7 @@ export class DeviceEffects {
                     return of(startWrite);
                 }
 
-                if (request.type === ActionTypes.SaveConfiguration && request.automatic && getAiTags(state).length) {
+                if (request.type === ActionTypes.SaveConfiguration && request.automatic && !selection && getAiTags(state).length) {
                     return [
                         new AutomaticSavePausedAction(),
                         new ShowNotificationAction({
@@ -409,7 +425,7 @@ export class DeviceEffects {
                     && getKeyboardBaseline(current) === baseline
                     && !isUserConfigLoading(current)
                     && (!isSave || Boolean(getMcpDeviceInfo(current)?.connected))
-                    && isEqual(getUserConfiguration(current).toJsonObject(), configuration),
+                    && isEqual(getUserConfiguration(current).toJsonObject(), agentConfiguration),
                 ));
 
                 return this.saveConfirmation.authorize(changes, stillCurrent$).pipe(mergeMap(approval => {
@@ -483,7 +499,12 @@ export class DeviceEffects {
             switchMap(([action, state]) => timer(1000)
                 .pipe(
                     mergeMap(() => {
-                        const actions = [new HideSaveToKeyboardButton()];
+                        const actions: Action[] = [new HideSaveToKeyboardButton()];
+                        // After Save selected, what wasn't chosen is still unsaved: keep the button.
+                        const sent = (action as SaveToKeyboardSuccessAction).payload;
+                        if (sent && !isEqual(sent, getUserConfiguration(state).toJsonObject())) {
+                            actions.push(new ShowSaveToKeyboardButtonAction());
+                        }
 
                         if (state.device.restoreUserConfiguration) {
                             actions.push(new RestoreUserConfigurationFromBackupSuccessAction());
@@ -503,8 +524,16 @@ export class DeviceEffects {
                 ActionTypes.ResetPcMouseSpeedSettings,
                 ActionTypes.ResetMacMouseSpeedSettings
             ),
-            withLatestFrom(this.store.select(getUserConfiguration)),
-            map(([action, config]) => new LoadResetUserConfigurationAction(config))
+            withLatestFrom(this.store.select(getUserConfiguration), this.store.select(getKeyboardBaseline)),
+            map(([, config, baseline]) => {
+                // The speeds are saved at once, as before, but only they are: the user's other unsaved changes stay
+                // unsaved. Saved as a whole, as before, when nothing else is unsaved or the speeds can't be taken
+                // apart from the rest.
+                const speeds = baseline && settingChangesOnly(baseline, config.toJsonObject(), MOUSE_SPEED_FIELDS);
+                return speeds
+                    ? new SaveConfigurationAction(true, false, speeds)
+                    : new LoadResetUserConfigurationAction(config);
+            })
         )
     );
 

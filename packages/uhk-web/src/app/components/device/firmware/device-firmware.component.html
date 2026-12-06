@@ -51,6 +51,12 @@
                 </li>
             </ul>
 
+            <p *ngIf="(unsavedChanges$ | async) as unsaved" class="text-body-secondary small">
+                You have {{ unsaved }} unsaved {{ unsaved === 1 ? 'change' : 'changes' }}. A firmware update writes back what's on
+                the keyboard now, so {{ unsaved === 1 ? 'it stays' : 'they stay' }} unsaved, in
+                <a routerLink="/proposed-changes">Review changes</a>.
+            </p>
+
             <div *ngIf="firmwareUpgradeStates.connectPrompt"
                  class="alert alert-warning firmware-connect-prompt"
                  role="alert">

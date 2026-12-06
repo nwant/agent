@@ -1,8 +1,11 @@
 import { Injectable, NgZone, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { Action, Store } from '@ngrx/store';
 
 import { AppStartInfo, IpcEvents, LogService, NotificationType } from 'uhk-common';
-import { AppState } from '../store';
+import { distinctUntilChanged, map } from 'rxjs/operators';
+
+import { AppState, getUnsavedChanges } from '../store';
 import { ElectronMainLogReceivedAction, ProcessAppStartInfoAction, ShowNotificationAction } from '../store/actions/app';
 import { IpcCommonRenderer } from './ipc-common-renderer';
 
@@ -12,9 +15,14 @@ export class AppRendererService {
     private readonly logService = inject(LogService);
     private readonly store = inject<Store<AppState>>(Store);
     private readonly zone = inject(NgZone);
+    private readonly router = inject(Router);
 
     constructor() {
         this.registerEvents();
+        // Agent's main process asks before quitting while anything is unsaved.
+        this.store.select(getUnsavedChanges)
+            .pipe(map(changes => changes?.length ?? 0), distinctUntilChanged())
+            .subscribe(count => this.ipcRenderer.send(IpcEvents.app.unsavedChangesChanged, count));
         this.logService.misc('[AppRendererService] init success ');
     }
 
@@ -44,6 +52,12 @@ export class AppRendererService {
     }
 
     private registerEvents() {
+        this.ipcRenderer.on(IpcEvents.app.openReviewChanges, () => {
+            this.zone.run(() => {
+                void this.router.navigate(['/proposed-changes']);
+            });
+        });
+
         this.ipcRenderer.on(IpcEvents.app.getAppStartInfoReply, (event: string, arg: AppStartInfo) => {
             this.dispatchStoreAction(new ProcessAppStartInfoAction(arg));
         });
